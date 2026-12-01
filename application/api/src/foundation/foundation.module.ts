@@ -25,6 +25,9 @@ import { SecurityModule } from '../security/security.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { EmailService } from '../email/email.service.js';
 import { AccountProvisioningService } from './users/account-provisioning.service.js';
+import { CompanyController } from './companies/company.controller.js';
+import { CompanyService } from './companies/company.service.js';
+import { SystemModulesController } from './companies/system-modules.controller.js';
 
 @Module({
   imports: [SecurityModule, EmailModule],
@@ -32,6 +35,8 @@ import { AccountProvisioningService } from './users/account-provisioning.service
     AuthController,
     PasswordManagementController,
     BranchesController,
+    CompanyController,
+    SystemModulesController,
     RoleController,
     PermissionController,
     ModuleAccessController,
@@ -44,6 +49,7 @@ import { AccountProvisioningService } from './users/account-provisioning.service
       useFactory: (dataSource: DataSource) => new BranchService(dataSource),
       inject: [getDataSourceToken()],
     },
+    { provide: CompanyService, useFactory: (dataSource: DataSource) => new CompanyService(dataSource), inject: [getDataSourceToken()] },
     {
       provide: DepartmentService,
       useFactory: (dataSource: DataSource) => new DepartmentService(dataSource),
@@ -90,6 +96,7 @@ import { AccountProvisioningService } from './users/account-provisioning.service
   ],
   exports: [
     BranchService,
+    CompanyService,
     DepartmentService,
     RoleService,
     PermissionService,

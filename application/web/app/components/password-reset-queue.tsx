@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { useSearchParams } from "next/navigation";
+import { replaceWorkspaceSearchParams } from "../lib/replace-workspace-search-params";
 import { Eye, KeyRound, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { Modal } from "./ui/modal";
 import { useConfirmation } from "./ui/confirmation-provider";
@@ -21,12 +22,14 @@ import { TablePagination, paginateTableRows } from "./table-pagination";
 import { PasswordResetQueueLoading } from "./password-reset-queue-loading";
 import styles from "./password-reset-queue.module.css";
 import { workspaceRealtime } from "../lib/workspace-realtime";
+import { loadWorkspaceBranchAccess } from "../lib/branch-access";
 
 export type ResetRequest = {
   id: string;
   userId: string;
   accountName: string;
   employeeId: string | null;
+  branchId: string | null;
   email: string;
   branchName: string | null;
   reason: string | null;
@@ -67,9 +70,11 @@ export function ResetStatusBadge({ status }: { status: string }) {
 
 function PasswordResetQueueContent() {
   const loadGeneration = useRef(0);
-  const requestedId = useSearchParams().get("requestId") ?? "";
+  const searchParams = useSearchParams();
+  const requestedId = searchParams.get("requestId") ?? "";
   const confirm = useConfirmation();
   const [rows, setRows] = useState<ResetRequest[]>([]);
+  const [authorizedBranches, setAuthorizedBranches] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -77,13 +82,18 @@ function PasswordResetQueueContent() {
   const [notice, setNotice] = useState("");
   const [status, setStatus] = useState(requestedId ? "ALL" : "OPEN");
   const [search, setSearch] = useState("");
+  const [branchFilter, setBranchFilter] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [selectedId, setSelectedId] = useState(requestedId);
+  const [selectedId, setSelectedIdState] = useState(requestedId);
+  function setSelectedId(id: string) {
+    setSelectedIdState(id);
+    replaceWorkspaceSearchParams({ requestId: id || null });
+  }
   const [handledTarget, setHandledTarget] = useState(requestedId);
   if (handledTarget !== requestedId) {
     setHandledTarget(requestedId);
-    setSelectedId(requestedId);
+    setSelectedIdState(requestedId);
     if (requestedId) setStatus("ALL");
   }
   const [rejecting, setRejecting] = useState(false);
@@ -96,8 +106,10 @@ function PasswordResetQueueContent() {
       if (!background) setLoading(true);
       setLoadError("");
       try {
+        const query = new URLSearchParams({ status });
+        if (branchFilter) query.set("branchId", branchFilter);
         const response = await fetch(
-          `/api/admin/password-reset-requests?status=${encodeURIComponent(status)}`,
+          `/api/admin/password-reset-requests?${query}`,
           { cache: "no-store", signal },
         );
         const data = (await response.json()) as
@@ -122,8 +134,16 @@ function PasswordResetQueueContent() {
           setLoading(false);
       }
     },
-    [status],
+    [status, branchFilter],
   );
+
+  useEffect(() => {
+    let active = true;
+    void loadWorkspaceBranchAccess()
+      .then((access) => { if (active) setAuthorizedBranches(access.branches); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -140,6 +160,15 @@ function PasswordResetQueueContent() {
   }, [load]);
 
   const invalidRange = Boolean(fromDate && toDate && fromDate > toDate);
+  const branchOptions = useMemo(
+    () => [...new Map([
+      ...authorizedBranches.map((branch) => [branch.id, branch.name] as const),
+      ...rows.filter((row) => row.branchId && row.branchName)
+        .map((row) => [row.branchId!, row.branchName!] as const),
+    ]).entries()]
+      .sort((a, b) => a[1].localeCompare(b[1])),
+    [authorizedBranches, rows],
+  );
   const visibleRows = useMemo(
     () =>
       rows.filter((row) => {
@@ -179,6 +208,7 @@ function PasswordResetQueueContent() {
   }
   function clearFilters() {
     setSearch("");
+    setBranchFilter("");
     setFromDate("");
     setToDate("");
     setStatus("OPEN");
@@ -360,6 +390,13 @@ function PasswordResetQueueContent() {
               <option value="REJECTED">Rejected</option>
               <option value="EXPIRED">Expired credentials</option>
               <option value="ALL">All requests</option>
+            </select>
+          </label>
+          <label>
+            Branch
+            <select value={branchFilter} onChange={(event) => { setBranchFilter(event.target.value); setPage(1); setSelectedId(""); }}>
+              <option value="">All authorized branches</option>
+              {branchOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
           <label className={styles.searchLabel}>

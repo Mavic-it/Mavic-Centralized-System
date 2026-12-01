@@ -280,6 +280,7 @@ describe('MSPACES foundation controllers', () => {
         email: 'it@mspaces.test',
         role: 'IT_ADMIN' as const,
         branchId: null,
+        branchIds: ['branch-1'],
       },
     };
 

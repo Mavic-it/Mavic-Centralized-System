@@ -38,7 +38,13 @@ export class PasswordManagementService {
       SELECT gen_random_uuid()::text,admin.id,r.branch_id,'Password reset requested',
         $5,'WARNING',false,now(),'/system/password-reset-requests?requestId=' || r.id::text,(SELECT name FROM users WHERE id=$2)
       FROM created_request r CROSS JOIN users admin
-      WHERE admin.status='ACTIVE' AND admin.role IN ('SUPER_ADMIN','IT_ADMIN')`,
+      WHERE admin.status='ACTIVE' AND admin.role IN ('SUPER_ADMIN','IT_ADMIN')
+        AND (admin.role='SUPER_ADMIN' OR EXISTS (
+          SELECT 1 FROM branches owner
+          JOIN user_company_access company_access ON company_access.company_id=owner.company_id
+          JOIN companies company ON company.id=owner.company_id AND company.status='ACTIVE'
+          WHERE owner.id=r.branch_id AND company_access.user_id=admin.id
+        ))`,
       [randomUUID(), account.id, account.branchId, reason?.trim() || null,
         `${account.name} requested a password reset. Review it in System > Password reset requests.`]);
     } catch (error) {
@@ -47,7 +53,7 @@ export class PasswordManagementService {
     return { message: GENERIC };
   }
 
-  async list(actor: AuthUserContext, status = 'OPEN') {
+  async list(actor: AuthUserContext, status = 'OPEN', branchId?: string) {
     const access = await this.scope(actor);
     const allowedStatus = ['PENDING','VERIFIED','APPROVED','COMPLETED','REJECTED','EXPIRED','ALL','OPEN'].includes(status) ? status : 'OPEN';
     const values: unknown[] = []; const where: string[] = [];
@@ -55,6 +61,11 @@ export class PasswordManagementService {
     else if (allowedStatus !== 'ALL' && allowedStatus !== 'EXPIRED') { values.push(allowedStatus); where.push(`r.status=$${values.length}`); }
     if (allowedStatus === 'EXPIRED') where.push(`r.status='COMPLETED' AND u.temporary_password_expires_at < now()`);
     if (access) { values.push(access); where.push(`r.branch_id = ANY($${values.length}::varchar[])`); }
+    if (branchId) {
+      if (access && !access.includes(branchId)) throw new ForbiddenException('Branch is outside your authorized access.');
+      values.push(branchId);
+      where.push(`r.branch_id = $${values.length}`);
+    }
     const rows = await this.db.query(`SELECT r.id,r.user_id AS "userId",r.branch_id AS "branchId",r.reason,r.status,
       r.requested_at AS "requestedAt",r.reviewed_at AS "reviewedAt",r.identity_verified_at AS "identityVerifiedAt",
       r.approved_at AS "approvedAt",r.fulfilled_at AS "fulfilledAt",r.rejection_reason AS "rejectionReason",
@@ -154,8 +165,12 @@ export class PasswordManagementService {
 
   private async scope(actor: AuthUserContext): Promise<string[] | undefined> {
     if (!this.canManage(actor)) throw new ForbiddenException('Password reset management is not permitted.');
-    if (['HR_ADMIN','BRANCH_MANAGER'].includes(actor.role) && actor.branchIds !== undefined) return actor.branchIds;
-    if (actor.role === 'SUPER_ADMIN' || actor.role === 'IT_ADMIN' || actor.role === 'HR_ADMIN' && !actor.branchId) return undefined;
+    if (actor.role === 'SUPER_ADMIN') return undefined;
+    if (actor.branchIds !== undefined) return actor.branchIds;
+    if (actor.role === 'IT_ADMIN' || actor.role === 'HR_ADMIN' && !actor.branchId) {
+      const access = await this.auth.getBranchAccess(actor.userId);
+      return access.branches.map(branch => branch.id);
+    }
     if (!actor.branchId) throw new ForbiddenException('Branch assignment required.');
     const access = await this.branches.listAccessibleBranches(actor.userId, actor.branchId, actor.role);
     return access.map((branch) => branch.id);

@@ -178,7 +178,7 @@ export function PaymentAccountSettings({
           </div>
           {!accounts.length && (
             <p>
-              No official accounts configured. Paid public bookings require an
+              No official accounts configured. Paid public reservations require an
               active receiving account.
             </p>
           )}
@@ -194,7 +194,7 @@ export function PaymentAccountSettings({
                     `/payment-policy${qs({ branchId })}`,
                     { method: "PATCH", body: JSON.stringify(policy) },
                   );
-                  setMessage("Payment hold policy saved for new bookings.");
+                  setMessage("Payment hold policy saved for new reservations.");
                 } catch (err) {
                   setError(
                     err instanceof Error
@@ -255,7 +255,7 @@ export function PaymentAccountSettings({
               <p>
                 The review window is anchored to the original deadline and never
                 extended by repeated uploads. Holds cannot extend past the
-                booking start.
+                reservation start.
               </p>
               {caps?.canEdit && (
                 <button disabled={busy}>

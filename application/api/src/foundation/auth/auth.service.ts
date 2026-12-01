@@ -145,6 +145,10 @@ export class AuthService {
       throw new UnauthorizedException('No active assigned branch is available.');
     if (access.canSwitch && !access.companyWide)
       branchId = branchId ?? access.branches[0]?.id ?? null;
+    if ((user.role === 'EMPLOYEE' || user.role === 'STAFF') && branchId) {
+      const authorized = await this.branches.limitToCompanyMembership(user.id, [{ id: branchId, name: '' }]);
+      if (!authorized.length) throw new UnauthorizedException('No active assigned branch is available.');
+    }
     const payload: SessionPayload = {
       sub: user.id,
       email: user.email,
@@ -175,11 +179,12 @@ export class AuthService {
   private async branchAccessFor(user: UserRecord) {
     const canSwitch = ['SUPER_ADMIN','IT_ADMIN','HR_ADMIN','BRANCH_MANAGER'].includes(user.role);
     if (!canSwitch) return { canSwitch: false, branches: [] as {id:string;name:string}[], defaultAll: false, companyWide: false };
-    if (['SUPER_ADMIN','IT_ADMIN'].includes(user.role)) return { canSwitch: true, branches: await this.branches.listAllActiveBranches(), defaultAll: true, companyWide: true };
+    if (user.role === 'SUPER_ADMIN') return { canSwitch: true, branches: await this.branches.listAllActiveBranches(), defaultAll: true, companyWide: true };
+    if (user.role === 'IT_ADMIN') return { canSwitch: true, branches: await this.branches.limitToCompanyMembership(user.id, await this.branches.listAllActiveBranches()), defaultAll: true, companyWide: true };
     const setting = await this.branches.getAdminBranchAccess(user.id);
     const global = ['SUPER_ADMIN','IT_ADMIN'].includes(user.role) || (user.role === 'HR_ADMIN' && !user.branchId && setting.mode === 'ASSIGNED');
     const branches = !canSwitch ? [] : global ? await this.branches.listAllActiveBranches() : await this.branches.listAccessibleBranches(user.id, user.branchId, user.role);
-    return { canSwitch, branches, defaultAll: true, companyWide: user.role === 'HR_ADMIN' && !user.branchId && (global || setting.mode === 'ALL') };
+    return { canSwitch, branches: await this.branches.limitToCompanyMembership(user.id, branches), defaultAll: true, companyWide: user.role === 'HR_ADMIN' && !user.branchId && (global || setting.mode === 'ALL') };
   }
 
   async validateWorkspaceSession(token: string): Promise<SessionValidationResult> {
@@ -198,13 +203,18 @@ export class AuthService {
       const allowed = access.branches.map(branch => branch.id);
       if (!allowed.length && !access.companyWide)
         return { valid: false, reason: 'session_branch_access_removed' };
-      const primary = user.branchId && allowed.includes(user.branchId) ? user.branchId : allowed[0] ?? null;
+      if (payload.branchIds?.some(id => !allowed.includes(id)))
+        return { valid: false, reason: 'session_branch_access_removed' };
+      const primary = payload.branchId && allowed.includes(payload.branchId) ? payload.branchId : allowed[0] ?? null;
       return { ...validation, payload: { ...payload, branchIds: allowed, allBranches: true,
         branchId: primary, scope: access.companyWide ? 'ALL' : 'BRANCH' } };
     }
     if (user.role === 'EMPLOYEE' || user.role === 'STAFF') {
-      return user.branchId && payload.branchId === user.branchId && payload.scope === 'BRANCH'
-        ? validation : { valid: false, reason: 'session_scope_changed' };
+      if (!user.branchId || payload.branchId !== user.branchId || payload.scope !== 'BRANCH')
+        return { valid: false, reason: 'session_scope_changed' };
+      const branch = await this.branches.findById(user.branchId);
+      const allowed = branch?.isActive ? await this.branches.limitToCompanyMembership(user.id, [{ id: branch.id, name: branch.name }]) : [];
+      return allowed.length ? validation : { valid: false, reason: 'session_company_access_removed' };
     }
 
     return validation;
@@ -216,9 +226,8 @@ export class AuthService {
     const access = await this.getBranchAccess(validation.payload.sub);
     const ids = input.allBranches ? access.branches.map(branch => branch.id) : input.branchIds ?? (input.branchId ? [input.branchId] : []);
     if (!access.canSwitch || !ids.length || new Set(ids).size !== ids.length || ids.some(id => !access.branches.some(branch => branch.id === id))) throw new ForbiddenException('Select authorized active branches.');
-    // Compatibility for older clients: validate the requested branches, but
-    // never persist a second access selection alongside the database assignment.
-    const session = await this.sessions.createSession({ ...validation.payload, branchIds: undefined, allBranches: true, jti: randomUUID() });
+    const session = await this.sessions.createSession({ ...validation.payload, branchIds: ids,
+      branchId: ids[0], allBranches: ids.length === access.branches.length, jti: randomUUID() });
     await this.sessions.revokeSession(validation.sessionId);
     return session.token;
   }

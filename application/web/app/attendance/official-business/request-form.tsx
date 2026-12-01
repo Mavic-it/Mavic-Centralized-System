@@ -64,7 +64,7 @@ export function ObRequestForm({
         title: "Submit Official Business request?",
         description:
           "A request for each scheduled workday will be sent for approval. Attendance changes only after approval.",
-        confirmLabel: "Submit OB",
+        confirmLabel: "Submit Official Business",
       })
     )
       save.mutate();
@@ -113,7 +113,7 @@ export function ObRequestForm({
               )}
               <div className={css.twoColumns}>
                 <label>
-                  <FieldLabel required>OB start date</FieldLabel>
+                  <FieldLabel required>Official Business start date</FieldLabel>
                   <input
                     required
                     type="date"
@@ -122,7 +122,7 @@ export function ObRequestForm({
                   />
                 </label>
                 <label>
-                  <FieldLabel required>OB end date</FieldLabel>
+                  <FieldLabel required>Official Business end date</FieldLabel>
                   <input
                     required
                     type="date"
@@ -235,8 +235,9 @@ export function ObRequestForm({
                   attendance impact.
                 </p>
                 <p>
-                  Times are estimates. No biometric punches will be created. OB
-                  does not use leave credits or automatically grant overtime.
+                  Times are estimates. No biometric punches will be created.
+                  Official Business does not use leave credits or automatically
+                  grant overtime.
                 </p>
               </section>
             )}
@@ -259,7 +260,7 @@ export function ObRequestForm({
             {busy
               ? "Processing..."
               : preview
-                ? "Submit OB"
+                ? "Submit Official Business"
                 : "Preview attendance"}
           </Button>
         </footer>

@@ -30,6 +30,9 @@ export default function BranchesWorkspace() {
 
 function BranchesContent() {
   const [view, setView] = useRememberedView("branches", "cards", CARD_TABLE_VIEWS);
+  const [detailSection, setDetailSection] = useState<"overview" | "modules">(
+    "overview",
+  );
   const confirm = useConfirmation();
   const role = useWorkspaceRole();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -38,6 +41,8 @@ function BranchesContent() {
     applyLocation,
     branches,
     changeStatus,
+    companyId,
+    companyOptions,
     clearMapCoordinates,
     closeForm,
     deletePassword,
@@ -57,6 +62,7 @@ function BranchesContent() {
     setPage,
     setSearch,
     setStatus,
+    setCompanyId,
     setViewing,
     showForm,
     status,
@@ -101,9 +107,13 @@ function BranchesContent() {
 
       {viewing ? (
         <BranchDetailPanel
+          key={`${viewing.id}-${detailSection}`}
           branch={viewing}
+          canConfigureModules={role === "SUPER_ADMIN"}
+          initialSection={detailSection}
           onEdit={(branch) => {
             setViewing(null);
+            setDetailSection("overview");
             openEdit(branch);
           }}
         />
@@ -117,9 +127,12 @@ function BranchesContent() {
               isFetching={branches.isFetching}
               onSearchChange={setSearch}
               onStatusChange={setStatus}
+              onCompanyChange={setCompanyId}
+              companies={companyOptions.data ?? []}
+              companyId={companyId}
               search={search}
               status={status}
-              onClearFilters={() => { setSearch(""); setStatus("ALL"); setPage(1); }}
+              onClearFilters={() => { setSearch(""); setStatus("ALL"); setCompanyId(""); setPage(1); }}
             />
 
             <BranchTable
@@ -135,6 +148,10 @@ function BranchesContent() {
               isLoading={branches.isLoading}
               items={branches.data?.items ?? []}
               onDelete={openDelete}
+              onConfigureModules={role === "SUPER_ADMIN" ? (branch) => {
+                setDetailSection("modules");
+                setViewing(branch);
+              } : undefined}
               onEdit={openEdit}
               onPageChange={(nextPage) => setPage(nextPage)}
               onRetry={() => void branches.refetch()}
@@ -154,7 +171,10 @@ function BranchesContent() {
 
                 changeStatus.mutate({ branch, next });
               }}
-              onView={setViewing}
+              onView={(branch) => {
+                setDetailSection("overview");
+                setViewing(branch);
+              }}
               page={page}
               statusPendingBranchId={statusPendingBranchId}
               totalPages={totalPages}

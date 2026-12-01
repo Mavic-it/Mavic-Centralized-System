@@ -3,6 +3,7 @@ import { FormLayout } from "@/app/components/ui/form-layout";
 import { LeaveBalancesLoading, LeaveTableLoading } from "./leave-loading";
 import { FieldLabel } from "../components/field-label";
 import { useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { ChevronRight, Wallet, X } from "lucide-react";
 import { IconActionButton } from "../components/icon-action-button";
 import { useQuery } from "@tanstack/react-query";
@@ -10,6 +11,7 @@ import { Button } from "../components/ui/button";
 import { Modal } from "../components/ui/modal";
 import { useConfirmation } from "../components/ui/confirmation-provider";
 import { randomUuid } from "../lib/random-uuid";
+import { replaceWorkspaceSearchParams } from "../lib/replace-workspace-search-params";
 import { api, send, useAction, currentYear, dateLabel } from "./api";
 import { ErrorState, Empty, Filters, Pagination, params } from "./ui";
 import type { Balance, Context, LeaveType } from "./types";
@@ -123,11 +125,12 @@ export function Balances({
   context: Context;
   types: LeaveType[];
 }) {
+  const searchParams = useSearchParams();
+  const selected = searchParams.get("balanceEmployeeId");
   const [filters, setFilters] = useState<Record<string, string>>({
     year: String(currentYear()),
   });
-  const [selected, setSelected] = useState<string | null>(null),
-    [ledger, setLedger] = useState<string | null>(null),
+  const [ledger, setLedger] = useState<string | null>(null),
     [adjust, setAdjust] = useState<string | null>(null),
     [page, setPage] = useState(1);
   const [tableSearch, setTableSearch] = useState("");
@@ -173,6 +176,9 @@ export function Balances({
     page,
     Math.max(1, Math.ceil(visibleGroups.length / 20)),
   );
+  function setSelected(employeeId: string | null) {
+    replaceWorkspaceSearchParams({ balanceEmployeeId: employeeId });
+  }
   function filter(name: string, value: string) {
     setFilters({
       ...filters,

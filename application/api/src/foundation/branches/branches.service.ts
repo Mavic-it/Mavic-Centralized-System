@@ -15,6 +15,8 @@ export type AccessibleBranch = { id: string; name: string };
 
 export type Branch = {
   id: string;
+  companyId?: string | null;
+  companyName?: string | null;
   code: string;
   name: string;
   description: string | null;
@@ -43,6 +45,7 @@ export type BranchWithStats = Branch & {
 };
 
 export type BranchListFilter = {
+  companyId?: string;
   status?: BranchStatus | 'ALL';
   search?: string;
   branchId?: string;
@@ -52,6 +55,7 @@ export type BranchListFilter = {
 };
 
 export type CreateBranchInput = {
+  companyId?: string;
   code?: string;
   name: string;
   description?: string | null;
@@ -79,6 +83,8 @@ export type BranchListResult = {
 
 type BranchRow = {
   id: string;
+  companyId?: string | null;
+  companyName?: string | null;
   code: string;
   name: string;
   description: string | null;
@@ -106,6 +112,8 @@ type BranchRow = {
 const branchSelect = `
   SELECT
     b.id,
+    b.company_id AS "companyId",
+    c.name AS "companyName",
     b.code,
     b.name,
     b.description,
@@ -129,6 +137,7 @@ const branchSelect = `
     (SELECT COUNT(*) FROM inquiries i WHERE i.branch_id = b.id)::int AS "inquiryCount",
     (SELECT COUNT(DISTINCT ib.item_id) FROM inventory_balances ib WHERE ib.branch_id = b.id)::int AS "inventoryItemCount"
   FROM branches b
+  LEFT JOIN companies c ON c.id=b.company_id
   LEFT JOIN users manager_user ON manager_user.id = b.manager_user_id`;
 
 export type AdminBranchAccess = {
@@ -233,20 +242,31 @@ export class BranchService {
         .map(({ id, name }) => ({ id, name }))
         .sort((a, b) => a.name.localeCompare(b.name));
     return this.dataSource.query<AccessibleBranch[]>(
-      `SELECT id,name FROM branches WHERE status='ACTIVE' ORDER BY name`,
+      `SELECT b.id,b.name FROM branches b JOIN companies c ON c.id=b.company_id
+       WHERE b.status='ACTIVE' AND c.status='ACTIVE' ORDER BY b.name`,
     );
+  }
+  async limitToCompanyMembership(userId: string, branches: AccessibleBranch[]): Promise<AccessibleBranch[]> {
+    if (!this.dataSource || !branches.length) return branches;
+    const rows = await this.dataSource.query<Array<{ id: string }>>(`SELECT b.id FROM branches b
+      JOIN user_company_access access ON access.company_id=b.company_id AND access.user_id=$1
+      JOIN companies c ON c.id=b.company_id
+      WHERE b.id=ANY($2::text[]) AND b.status='ACTIVE' AND c.status='ACTIVE'`, [userId,branches.map(branch => branch.id)]);
+    const allowed = new Set(rows.map(row => row.id));
+    return branches.filter(branch => allowed.has(branch.id));
   }
   async listAccessibleBranches(
     userId: string,
     primaryBranchId: string | undefined,
     _role: string,
   ): Promise<AccessibleBranch[]> {
+    if (_role === 'SUPER_ADMIN') return this.listAllActiveBranches();
     const access = await this.getAdminBranchAccess(userId);
-    if (access.mode === 'ALL') return this.listAllActiveBranches();
+    if (access.mode === 'ALL') return this.limitToCompanyMembership(userId, await this.listAllActiveBranches());
     if (access.mode === 'SELECTED')
-      return (await this.listAllActiveBranches()).filter((branch) =>
+      return this.limitToCompanyMembership(userId, (await this.listAllActiveBranches()).filter((branch) =>
         access.branchIds.includes(branch.id),
-      );
+      ));
     if (!this.dataSource) {
       return Array.from(this.memoryBranches.values())
         .filter(
@@ -258,9 +278,10 @@ export class BranchService {
         .map(({ id, name }) => ({ id, name }));
     }
     return this.dataSource.query<AccessibleBranch[]>(
-      `SELECT id, name FROM branches
-       WHERE status = 'ACTIVE' AND (id = $2 OR manager_user_id = $1)
-       ORDER BY name ASC`,
+      `SELECT b.id,b.name FROM branches b JOIN companies c ON c.id=b.company_id
+       JOIN user_company_access company_access ON company_access.company_id=c.id AND company_access.user_id=$1
+       WHERE b.status='ACTIVE' AND c.status='ACTIVE' AND (b.id=$2 OR b.manager_user_id=$1)
+       ORDER BY b.name ASC`,
       [userId, primaryBranchId ?? null],
     );
   }
@@ -283,6 +304,7 @@ export class BranchService {
       const now = new Date().toISOString();
       const branch = this.normalizeBranch({
         id: randomUUID(),
+        companyId: input.companyId ?? null,
         ...input,
         code,
         description: this.nullable(input.description),
@@ -305,9 +327,13 @@ export class BranchService {
 
     const id = randomUUID();
     const status = input.status ?? 'ACTIVE';
+    if (!input.companyId) throw new BadRequestException('Select a company for this branch.');
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         return await this.dataSource.transaction(async (manager) => {
+          const [company] = await manager.query<Array<{ id: string }>>(
+            `SELECT id FROM companies WHERE id=$1 AND status='ACTIVE' FOR SHARE`, [input.companyId]);
+          if (!company) throw new BadRequestException('Select an active company.');
           if (!explicitCode) {
             await manager.query(
               'SELECT pg_advisory_xact_lock(hashtext($1))',
@@ -317,15 +343,16 @@ export class BranchService {
           const code = explicitCode ?? await this.suggestCode(input.name, manager);
           const rows = await manager.query<BranchRow[]>(
             `INSERT INTO branches (
-               id, code, name, description, address, city, province, postal_code,
+               id, company_id, code, name, description, address, city, province, postal_code,
                phone, email, manager_name, manager_user_id, latitude, longitude, status, is_active, created_at, updated_at
-             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, $12, $13, $14, $15, now(), now())
-             RETURNING id, code, name, description, address, city, province,
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULL, $13, $14, $15, $16, now(), now())
+             RETURNING id, company_id AS "companyId", code, name, description, address, city, province,
                postal_code AS "postalCode", phone, email,
                manager_name AS "managerName", manager_user_id AS "managerUserId", latitude, longitude, status, is_active AS "isActive",
                created_at AS "createdAt", updated_at AS "updatedAt"`,
             [
               id,
+              input.companyId,
               code,
               input.name.trim(),
               this.nullable(input.description),
@@ -351,6 +378,8 @@ export class BranchService {
               input.managerUserId,
               actorId,
             );
+            await manager.query(`INSERT INTO user_company_access(user_id,company_id,created_by)
+              VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, [managerUser.id,input.companyId,actorId]);
             await manager.query(
               `UPDATE branches SET manager_user_id = $2, manager_name = $3,
                  updated_at = now() WHERE id = $1`,
@@ -411,6 +440,7 @@ export class BranchService {
         return (
           matchesSearch &&
           (!filter.branchId || branch.id === filter.branchId) &&
+          (!filter.companyId || branch.companyId === filter.companyId) &&
           (filter.branchIds === undefined ||
             filter.branchIds.includes(branch.id)) &&
           (!filter.status ||
@@ -685,13 +715,14 @@ export class BranchService {
     id: string,
   ): Promise<Branch | undefined> {
     const rows = await manager.query<BranchRow[]>(
-      `SELECT b.id, b.code, b.name, b.description, b.address, b.city, b.province,
+      `SELECT b.id, b.company_id AS "companyId", c.name AS "companyName", b.code, b.name, b.description, b.address, b.city, b.province,
          b.postal_code AS "postalCode", b.phone, b.email,
          COALESCE(manager_user.name, b.manager_name) AS "managerName",
          b.manager_user_id AS "managerUserId",
          b.latitude, b.longitude,
          b.status, b.is_active AS "isActive", b.created_at AS "createdAt", b.updated_at AS "updatedAt"
        FROM branches b
+       LEFT JOIN companies c ON c.id=b.company_id
        LEFT JOIN users manager_user ON manager_user.id = b.manager_user_id
        WHERE b.id = $1 FOR UPDATE OF b`,
       [id],
@@ -800,6 +831,10 @@ export class BranchService {
       parameters.push(filter.branchId);
       conditions.push(`b.id = $${parameters.length}`);
     }
+    if (filter.companyId) {
+      parameters.push(filter.companyId);
+      conditions.push(`b.company_id = $${parameters.length}`);
+    }
     if (filter.branchIds !== undefined) {
       parameters.push(filter.branchIds);
       conditions.push(`b.id = ANY($${parameters.length}::text[])`);
@@ -865,6 +900,8 @@ export class BranchService {
     const status = row.status ?? (row.isActive ? 'ACTIVE' : 'INACTIVE');
     const branch: Branch = {
       id: row.id,
+      companyId: row.companyId ?? null,
+      companyName: row.companyName ?? null,
       code: row.code,
       name: row.name,
       description: row.description ?? null,

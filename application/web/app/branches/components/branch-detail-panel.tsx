@@ -8,6 +8,7 @@ import { IconActionButton } from "../../components/icon-action-button";
 import { useConfirmation } from "../../components/ui/confirmation-provider";
 import { notifyError, notifySuccess } from "../../lib/notifications";
 import type { Branch, Department } from "../branch-types";
+import { BranchModuleSettings } from "../../companies/branch-module-settings";
 import {
   createBranchDepartment,
   deleteBranchDepartment,
@@ -18,11 +19,15 @@ import {
 
 type BranchDetailPanelProps = {
   branch: Branch;
+  canConfigureModules?: boolean;
+  initialSection?: "overview" | "modules";
   onEdit: (branch: Branch) => void;
 };
 
 export function BranchDetailPanel({
   branch: selectedBranch,
+  canConfigureModules = false,
+  initialSection = "overview",
   onEdit,
 }: BranchDetailPanelProps) {
   const liveBranch = useQuery({
@@ -34,6 +39,7 @@ export function BranchDetailPanel({
   const confirm = useConfirmation();
   const queryClient = useQueryClient();
   const [departmentQuery, setDepartmentQuery] = useState("");
+  const [activeSection, setActiveSection] = useState(initialSection);
   const [departmentName, setDepartmentName] = useState("");
   const [editingDepartment, setEditingDepartment] = useState<Department | null>(
     null,
@@ -95,6 +101,44 @@ export function BranchDetailPanel({
 
   return (
     <section className="branch-detail-panel">
+      <div
+        className="branch-section-switch"
+        role="group"
+        aria-label="Branch settings sections"
+      >
+        <button
+          type="button"
+          aria-pressed={activeSection === "overview"}
+          onClick={() => setActiveSection("overview")}
+        >
+          Overview
+        </button>
+        {canConfigureModules && (
+          <button
+            type="button"
+            aria-pressed={activeSection === "modules"}
+            onClick={() => setActiveSection("modules")}
+          >
+            Modules
+          </button>
+        )}
+      </div>
+
+      {activeSection === "modules" && canConfigureModules ? (
+        branch.companyId ? (
+          <BranchModuleSettings
+            companyId={branch.companyId}
+            branchId={branch.id}
+            branchName={branch.name}
+          />
+        ) : (
+          <section className="branch-info-card" role="status">
+            <h2>Module configuration unavailable</h2>
+            <p>This branch must be assigned to a company before its modules can be configured.</p>
+          </section>
+        )
+      ) : (
+        <>
       <section
         aria-labelledby="branch-related-title"
         className="branch-related-card"
@@ -355,6 +399,8 @@ export function BranchDetailPanel({
           </section>
         </div>
       </section>
+        </>
+      )}
     </section>
   );
 }

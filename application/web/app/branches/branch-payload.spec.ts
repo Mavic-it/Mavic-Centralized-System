@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildBranchPayload, type BranchFormValues } from "./branch-payload";
 
 const formValues: BranchFormValues = {
+  companyId: "company-1",
   code: " makati ",
   name: "Mspaces Makati",
   description: "Makati branch",

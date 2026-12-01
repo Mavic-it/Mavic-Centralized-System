@@ -90,8 +90,12 @@ export class ModuleAccessService {
     }
     const branchId = target.branchId ?? null;
     await this.dataSource.transaction(async manager => {
-      const [locked] = await manager.query<{role:string;status:string}[]>(`SELECT role,status FROM users WHERE id=$1 FOR UPDATE`,[userId]);
+      const [locked] = await manager.query<{role:string;status:string;branchId:string|null}[]>(
+        `SELECT role,status,branch_id AS "branchId" FROM users WHERE id=$1 FOR UPDATE`,[userId]);
       if (!locked || locked.status !== 'ACTIVE') throw new NotFoundException('Active account not found.');
+      const actorBranches = this.actorBranches(actor);
+      if (locked.role === 'SUPER_ADMIN' || actorBranches && (!locked.branchId || !actorBranches.includes(locked.branchId)))
+        throw new ForbiddenException('Account branch access denied.');
       for (const change of changes) {
         const key=change.permissionKey;
         const [before] = await manager.query<{effect:'ALLOW'|ModuleAccessMode}[]>(`SELECT effect FROM user_module_permissions WHERE user_id=$1 AND permission_key=$2 FOR UPDATE`,[userId,key]);
@@ -120,8 +124,12 @@ export class ModuleAccessService {
     }
     if(effect!=='INHERIT'&&registryEntry(permissionKey)!.critical)throw new ForbiddenException('Critical account recovery and administrator access must remain inherited.');
     await this.dataSource.transaction(async manager=>{
-      const locked=await manager.query<{id:string;status:string}[]>(`SELECT id,status FROM users WHERE id=ANY($1::varchar[]) ORDER BY id FOR UPDATE`,[userIds]);
+      const locked=await manager.query<{id:string;status:string;role:string;branchId:string|null}[]>(
+        `SELECT id,status,role,branch_id AS "branchId" FROM users WHERE id=ANY($1::varchar[]) ORDER BY id FOR UPDATE`,[userIds]);
       if(locked.length!==userIds.length||locked.some(target=>target.status!=='ACTIVE'))throw new NotFoundException('Every selected account must remain active.');
+      const actorBranches = this.actorBranches(actor);
+      if (locked.some(target => target.role === 'SUPER_ADMIN' || actorBranches && (!target.branchId || !actorBranches.includes(target.branchId))))
+        throw new ForbiddenException('Account branch access denied.');
       for(const target of targets){
         const [before]=await manager.query<{effect:'ALLOW'|ModuleAccessMode}[]>(`SELECT effect FROM user_module_permissions WHERE user_id=$1 AND permission_key=$2 FOR UPDATE`,[target.id,permissionKey]);
         if(effect==='INHERIT')await manager.query(`DELETE FROM user_module_permissions WHERE user_id=$1 AND permission_key=$2`,[target.id,permissionKey]);
@@ -135,7 +143,9 @@ export class ModuleAccessService {
   private async target(userId: string, actor: AuthUserContext) {
     const [target] = await this.dataSource.query<{id:string;name:string;email:string;role:string;employeeId:string|null;branchId:string|null;status:string}[]>(`SELECT u.id,COALESCE(e.name,u.name) AS name,u.email,u.role,u.employee_id AS "employeeId",COALESCE(e.branch_id,u.branch_id) AS "branchId",u.status FROM users u LEFT JOIN employees e ON e.id=u.employee_id WHERE u.id=$1 AND u.status='ACTIVE'`,[userId]);
     if (!target) throw new NotFoundException('Active account not found.');
-    if (target.branchId && this.actorBranches(actor) && !this.actorBranches(actor)!.includes(target.branchId)) throw new ForbiddenException('Account branch access denied.');
+    const actorBranches = this.actorBranches(actor);
+    if (actorBranches && (!target.branchId || !actorBranches.includes(target.branchId)))
+      throw new ForbiddenException('Account branch access denied.');
     if (target.role === 'SUPER_ADMIN' && actor.role !== 'SUPER_ADMIN') throw new ForbiddenException('Super Admin accounts are protected.');
     return target;
   }
@@ -143,7 +153,6 @@ export class ModuleAccessService {
   private actorBranches(actor: AuthUserContext): string[] | undefined {
     if (actor.role === 'SUPER_ADMIN') return undefined;
     if (actor.branchIds !== undefined) return actor.branchIds;
-    if (actor.allBranches) return undefined;
     return actor.branchId ? [actor.branchId] : [];
   }
 

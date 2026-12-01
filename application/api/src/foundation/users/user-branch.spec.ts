@@ -34,6 +34,77 @@ async function setup(role: string, companyWide = false) {
 }
 
 describe('account access branch permissions', () => {
+  it('limits IT Admin account listing to its current company-authorized branches', async () => {
+    const list = vi.fn(async (branchId?: string) => branchId === 'company-branch'
+      ? [{ id: 'company-user', role: 'STAFF', branchId,
+          accessibleBranches: [{ id: 'company-branch', name: 'Company branch' }, { id: 'other-branch', name: 'Other branch' }] }]
+      : [{ id: 'other-user', role: 'STAFF', branchId: 'other-branch' }]);
+    const getBranchAccess = vi.fn(async () => ({ branches: [{ id: 'company-branch', name: 'Company branch' }] }));
+    const controller = new UserController(
+      { list } as unknown as UserService,
+      {} as BranchService,
+      { getBranchAccess } as unknown as AuthService,
+    );
+    const request = { user: { userId: 'it-admin', role: 'IT_ADMIN', branchId: null, scope: 'ALL' } } as AuthenticatedRequest;
+    expect(await controller.list(request)).toMatchObject([{ id: 'company-user',
+      accessibleBranches: [{ id: 'company-branch', name: 'Company branch' }] }]);
+    expect(list).toHaveBeenCalledWith('company-branch');
+    await expect(controller.list(request, 'other-branch')).rejects.toThrow('Account branch access denied');
+  });
+  it('denies IT Admin mutations targeting another company branch', async () => {
+    const updateStatus = vi.fn();
+    const updateRole = vi.fn();
+    const deleteAccount = vi.fn();
+    const service = {
+      findById: vi.fn(async () => ({ id: 'other-user', role: 'HR_ADMIN', branchId: 'other-branch' })),
+      updateStatus, updateRole, deleteAccount,
+    } as unknown as UserService;
+    const getBranchAccess = vi.fn(async () => ({ branches: [{ id: 'company-branch', name: 'Company branch' }] }));
+    const provisioning = { create: vi.fn(), regenerate: vi.fn() };
+    const controller = new UserController(service, {} as BranchService,
+      { getBranchAccess } as unknown as AuthService, undefined,
+      provisioning as unknown as ConstructorParameters<typeof UserController>[4]);
+    const request = { user: { userId: 'it-admin', role: 'IT_ADMIN', branchId: null, scope: 'ALL' } } as AuthenticatedRequest;
+    const actions = [
+      () => controller.createAccount({ name: 'New', email: 'new@example.test', role: 'STAFF', branchId: 'other-branch' }, request),
+      () => controller.regenerateCredentials('other-user', request),
+      () => controller.updateStatus('other-user', request, { status: 'INACTIVE' }),
+      () => controller.updateRole('other-user', request, { role: 'HR_ADMIN', branchId: 'other-branch' }),
+      () => controller.deleteAccount('other-user', request),
+      () => controller.saveAdminBranchAccess(request, 'other-user', { mode: 'ALL', branchIds: [] }),
+    ];
+    for (const action of actions) await expect(action()).rejects.toThrow('Account company access denied');
+    expect(updateStatus).not.toHaveBeenCalled();
+    expect(updateRole).not.toHaveBeenCalled();
+    expect(deleteAccount).not.toHaveBeenCalled();
+    expect(provisioning.create).not.toHaveBeenCalled();
+    expect(provisioning.regenerate).not.toHaveBeenCalled();
+  });
+  it('rechecks scoped account status and role writes at persistence time', async () => {
+    const query = vi.fn().mockResolvedValue([]);
+    const users = new UserService({ query } as unknown as DataSource);
+    await expect(users.updateStatus('other-user', 'INACTIVE', ['company-branch']))
+      .rejects.toThrow('Account company access denied');
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('branch_id=ANY($3::text[])'),
+      ['other-user', 'INACTIVE', ['company-branch']]);
+    const roleQuery = vi.fn(async (sql: string) => sql.includes('FROM users WHERE id = $1 FOR UPDATE')
+      ? [{ id: 'other-user', branchId: 'other-branch', role: 'HR_ADMIN' }]
+      : []);
+    const service = new UserService({ transaction: async (work: (manager: { query: typeof roleQuery }) => Promise<unknown>) =>
+      work({ query: roleQuery }) } as unknown as DataSource);
+    await expect(service.updateRole('other-user', 'SUPER_ADMIN', undefined, undefined, 'it-admin', ['company-branch']))
+      .rejects.toThrow('Account company access denied');
+    expect(roleQuery.mock.calls.some(([sql]) => sql.includes('UPDATE users'))).toBe(false);
+    const deleteQuery = vi.fn(async (sql: string) => {
+      if (sql.includes('SELECT email, status')) return [{ email: 'archived@example.test', status: 'ARCHIVED', branchId: 'company-branch' }];
+      if (sql.includes('SELECT EXISTS')) return [{ exists: false }];
+      return [];
+    });
+    const deleting = new UserService({ query: deleteQuery } as unknown as DataSource);
+    await expect(deleting.deleteAccount('moved-user', ['company-branch']))
+      .rejects.toThrow('Account company access denied');
+    expect(deleteQuery.mock.calls.at(-1)?.[0]).toContain('branch_id=ANY($2::text[])');
+  });
   it.each(['SUPER_ADMIN', 'IT_ADMIN'])('allows %s to change an employee access branch', async (role) => {
     const { controller, request, other, revoke, employees } = await setup(role);
     expect(await controller.updateBranch('employee', request, { branchId: other.id }))
@@ -65,7 +136,7 @@ describe('account access branch permissions', () => {
     const query = vi.fn(async (sql: string, parameters?: unknown[]) => {
       if (sql.includes('FROM users')) return [{ id: 'employee', role: 'EMPLOYEE', employeeId: 'employee-record', branchId: 'old' }];
       if (sql.includes('FROM employees')) return [current];
-      if (sql.includes('FROM branches')) return [{ isActive: true }];
+      if (sql.includes('FROM branches')) return [{ isActive: true, companyId: 'company-1', companyStatus: 'ACTIVE' }];
       if (sql.includes('FROM departments')) return [{ id: 'destination-department' }];
       if (sql.includes('INSERT INTO employee_positions')) return [{ id: 'position-1' }];
       if (sql.includes('UPDATE employees')) return [{ ...current, branchId: parameters?.[1], department: parameters?.[5], managerEmployeeId: null }];
@@ -93,10 +164,10 @@ describe('account access branch permissions', () => {
     const query = vi.fn(async (sql: string) => {
       if (sql.includes('FROM users')) return [{ id: 'employee', employeeId: 'employee-record', role: 'STAFF', branchId: 'old' }];
       if (sql.includes('FROM employees')) return [{ branchId: 'old' }];
-      return [{ isActive: false }];
+      return [{ isActive: false, companyId: 'company-1', companyStatus: 'ACTIVE' }];
     });
     const users = new UserService({ transaction: async (callback: (manager: { query: typeof query }) => unknown) => callback({ query }) } as unknown as DataSource);
-    await expect(users.updateAccessBranch('employee', 'inactive', { userId: 'actor' })).rejects.toThrow('Select an active branch.');
+    await expect(users.updateAccessBranch('employee', 'inactive', { userId: 'actor' })).rejects.toThrow('Select an active branch in an active company.');
     expect(query.mock.calls.some(([sql]) => sql.includes('UPDATE users') || sql.includes('INSERT INTO audit_logs'))).toBe(false);
   });
   it('checks the employee source branch even when the account branch is in scope', async () => {
@@ -111,7 +182,7 @@ describe('account access branch permissions', () => {
     const query = vi.fn(async (sql: string) => {
       if (sql.includes('FROM users')) return [{ id: 'employee', role: 'EMPLOYEE', employeeId: current.id, branchId: 'old' }];
       if (sql.includes('FROM employees')) return [current];
-      if (sql.includes('FROM branches')) return [{ isActive: true }];
+      if (sql.includes('FROM branches')) return [{ isActive: true, companyId: 'company-1', companyStatus: 'ACTIVE' }];
       return [];
     });
     const service = new UserService({ transaction: async (callback: (manager: { query: typeof query }) => unknown) => callback({ query }) } as unknown as DataSource);

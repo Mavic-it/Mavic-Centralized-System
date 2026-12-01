@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import {
   branchFormSchema,
@@ -9,10 +10,12 @@ import {
 } from "../branch-payload";
 import { emptyBranchForm, type Branch, type BranchForm } from "../branch-types";
 import { notifyError, notifySuccess } from "../../lib/notifications";
+import { replaceWorkspaceSearchParams } from "../../lib/replace-workspace-search-params";
 import type { SelectedBranchLocation } from "../openstreetmap-location-picker";
 import {
   createBranch,
   deleteBranch,
+  fetchBranch,
   fetchBranches,
   updateBranch,
   updateBranchStatus,
@@ -20,19 +23,37 @@ import {
 
 export function useBranchesPage() {
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
+  const viewingId = searchParams.get("viewingBranch");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
+  const [companyId, setCompanyId] = useState("");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Branch | null>(null);
-  const [viewing, setViewing] = useState<Branch | null>(null);
+  const viewingQuery = useQuery({
+    queryKey: ["branches", "detail", viewingId],
+    queryFn: () => fetchBranch(viewingId!),
+    enabled: Boolean(viewingId),
+  });
+  const viewing = viewingQuery.data ?? null;
+  const setViewing = (branch: Branch | null) => {
+    if (branch) queryClient.setQueryData(["branches", "detail", branch.id], branch);
+    replaceWorkspaceSearchParams({ viewingBranch: branch?.id ?? null });
+  };
   const [showForm, setShowForm] = useState(false);
   const [deleting, setDeleting] = useState<Branch | null>(null);
   const [deletePassword, setDeletePassword] = useState("");
 
   const branches = useQuery({
-    queryKey: ["branches", search, status, page],
-    queryFn: () => fetchBranches({ search, status, page }),
+    queryKey: ["branches", search, status, companyId, page],
+    queryFn: () => fetchBranches({ search, status, companyId, page }),
   });
+  const companyOptions = useQuery({ queryKey: ["branches", "company-options"], queryFn: async () => {
+    const response = await fetch("/api/auth/workspaces", { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) throw new Error("Company choices could not be loaded.");
+    const data = await response.json() as { companies?: Array<{ id: string; name: string }> };
+    return data.companies ?? [];
+  } });
 
   const form = useForm<BranchForm>({
     resolver: zodResolver(branchFormSchema),
@@ -136,6 +157,7 @@ export function useBranchesPage() {
     setEditing(branch);
     save.reset();
     form.reset({
+      companyId: branch.companyId ?? "",
       code: branch.code,
       name: branch.name,
       description: branch.description ?? "",
@@ -184,6 +206,9 @@ export function useBranchesPage() {
       setPage(1);
     },
     status,
+    companyId,
+    companyOptions,
+    setCompanyId: (nextValue: string) => { setCompanyId(nextValue); setPage(1); },
     setStatus: (nextValue: string) => {
       setStatus(nextValue);
       setPage(1);

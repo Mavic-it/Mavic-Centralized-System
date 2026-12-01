@@ -3,7 +3,7 @@ import { PasswordManagementService } from './password-management.service.js';
 
 function setup() {
   const db = { query: vi.fn(), transaction: vi.fn() };
-  const auth = { canAccess: vi.fn().mockReturnValue(true), hashPassword: vi.fn((value: string) => `hash:${value}`), verifyPassword: vi.fn(async (candidate: string) => ['temporary-password', 'StrongPassword123!'].includes(candidate)), revokeSessionsForUser: vi.fn() };
+  const auth = { canAccess: vi.fn().mockReturnValue(true), getBranchAccess: vi.fn().mockResolvedValue({ branches: [{ id: 'branch-1', name: 'Branch 1' }] }), hashPassword: vi.fn((value: string) => `hash:${value}`), verifyPassword: vi.fn(async (candidate: string) => ['temporary-password', 'StrongPassword123!'].includes(candidate)), revokeSessionsForUser: vi.fn() };
   const branches = { listAccessibleBranches: vi.fn().mockResolvedValue([{ id: 'branch-1' }]) };
   return { service: new PasswordManagementService(db as never, auth as never, branches as never), db, auth, branches };
 }
@@ -31,6 +31,7 @@ describe('PasswordManagementService', () => {
     expect(sql).toContain("admin.status='ACTIVE' AND admin.role IN ('SUPER_ADMIN','IT_ADMIN')");
     expect(values[2]).toBeNull();
     expect(values[4]).toContain('Admin requested a password reset');
+    expect(sql).toContain('company_access.user_id=admin.id');
   });
 
   it('reports database failures so callers can show failed submission feedback', async () => {
@@ -45,6 +46,31 @@ describe('PasswordManagementService', () => {
     const result = await service.list({ userId: 'admin-1', email: 'admin@example.test', role: 'SUPER_ADMIN', branchId: null });
     expect(result[0].email).toBe('p***@example.test');
     expect(String(db.query.mock.calls[0][0])).toContain('LEFT JOIN users verified_user');
+  });
+
+  it('limits IT Admin password reset queues and direct approvals to company-authorized branches', async () => {
+    const { service, db, auth } = setup();
+    db.query.mockResolvedValue([]);
+    const actor = { userId: 'it-admin', email: 'it@example.test', role: 'IT_ADMIN', branchId: null } as const;
+    await service.list(actor);
+    expect(auth.getBranchAccess).toHaveBeenCalledWith('it-admin');
+    expect(db.query.mock.calls[0][1]).toEqual([['branch-1']]);
+    const query = vi.fn().mockResolvedValueOnce([{ branchId: 'other-branch' }]);
+    db.transaction.mockImplementation(async (work: (manager: { query: typeof query }) => Promise<unknown>) => work({ query }));
+    await expect(service.approve(actor, 'outside-request')).rejects.toThrow('outside your branch access');
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies a branch queue filter before the result limit and rejects unauthorized branches', async () => {
+    const { service, db } = setup();
+    db.query.mockResolvedValue([]);
+    const actor = { userId: 'it-admin', email: 'it@example.test', role: 'IT_ADMIN', branchId: null } as const;
+    await service.list(actor, 'OPEN', 'branch-1');
+    expect(db.query.mock.calls[0][1]).toEqual([['branch-1'], 'branch-1']);
+    expect(String(db.query.mock.calls[0][0])).toContain('r.branch_id = $2');
+    expect(String(db.query.mock.calls[0][0])).toContain('LIMIT 300');
+    await expect(service.list(actor, 'OPEN', 'other-branch')).rejects.toThrow('outside your authorized access');
+    expect(db.query).toHaveBeenCalledTimes(1);
   });
 
   it('stores only a password hash, clears temporary state, audits the change, and revokes sessions', async () => {

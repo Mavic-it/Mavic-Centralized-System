@@ -29,27 +29,6 @@
   margin: 0;
 }
 
-.previewBadge {
-  align-items: center;
-  background: var(--warning);
-  border: 1px solid #f0dfc8;
-  border-radius: 4px;
-  color: var(--status-warning);
-  display: inline-flex;
-  flex: 0 0 auto;
-  font-size: calc(10px * var(--app-text-scale, 1));
-  font-weight: 620;
-  gap: 8px;
-  padding: 7px 9px;
-}
-
-.previewBadge > span {
-  background: #d39a53;
-  border-radius: 50%;
-  height: 7px;
-  width: 7px;
-}
-
 .previewNotice,
 .accessNote {
   align-items: flex-start;
@@ -1118,6 +1097,10 @@
   column-gap: 18px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   row-gap: 14px;
+}
+
+.createEmployeePrimaryBranch {
+  margin-bottom: 18px;
 }
 
 .createEmployeeEmploymentSection .formSectionFields {
@@ -2305,17 +2288,6 @@
   font-size: calc(12px * var(--app-text-scale, 1));
   line-height: 1.5;
 }
-.employeeWorkspace .previewBadge {
-  background: var(--ws-subtle);
-  border-color: var(--ws-border);
-  border-radius: 8px;
-  color: var(--ws-muted);
-  font-size: calc(12px * var(--app-text-scale, 1));
-  padding: 8px 12px;
-}
-.employeeWorkspace .previewBadge > span {
-  background: var(--ws-success);
-}
 .employeeSummary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2862,9 +2834,6 @@
   .employeeWorkspace .formSection {
     padding: 14px;
   }
-  .employeeWorkspace .pageHeader .previewBadge {
-    display: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .employeeWorkspace * {
@@ -3141,7 +3110,6 @@
 @media(max-width:640px) { .leaveManagementWorkspace .leaveFilters { grid-template-columns:minmax(0,1fr); } }
 
 /* Employee 201 file: scoped identity and compact section navigation. */
-.employeeWorkspace.employeeFilePage .pageHeader .previewBadge { display:none; }
 .employeeWorkspace.employeeFilePage .backLink { justify-self:start; font-size:calc(12px * var(--app-text-scale, 1)); }
 .employeeWorkspace.employeeFilePage .profileHero { border-top:3px solid var(--ws-brand); background:linear-gradient(110deg,var(--surface) 60%,var(--surface-subtle)); border-radius:14px; padding:26px; gap:20px; flex-wrap:wrap; }
 .employeeWorkspace.employeeFilePage .profileIdentity { flex:1 1 250px; min-width:0; }

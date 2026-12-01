@@ -24,8 +24,8 @@ describe("Official Business UI", () => {
         </DialogProvider>
       </QueryClientProvider>,
     );
-    expect(html).toContain("OB start date");
-    expect(html).toContain("OB end date");
+    expect(html).toContain("Official Business start date");
+    expect(html).toContain("Official Business end date");
     expect(html).toContain("Estimated start");
     expect(html).toContain("Estimated end");
     expect(html).not.toContain("End is on the next day");
@@ -56,7 +56,7 @@ describe("Official Business UI", () => {
       />,
     );
     expect(html.match(/No punch/g)).toHaveLength(2);
-    expect(html).toContain("Approved OB credit");
+    expect(html).toContain("Approved Official Business credit");
     expect(html).toContain("480");
     expect(html).toContain("biometric punches remain unchanged");
   });
@@ -74,8 +74,8 @@ describe("Official Business UI", () => {
         ]}
       />,
     );
-    expect(html).toContain("OB pending");
-    expect(html).toContain("OB approved");
+    expect(html).toContain("Official Business pending");
+    expect(html).toContain("Official Business approved");
     expect(html).toContain("Cancellation pending");
     expect(html).toContain("/attendance/official-business?obId=two");
   });

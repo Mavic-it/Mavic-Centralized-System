@@ -153,7 +153,7 @@ export function DtrImport({
         !(await confirm({
           title: "Replace unlocked attendance?",
           description:
-            "Existing unlocked DTR rows in this cutoff will be replaced. Original files and audit history are retained. Approved or exported periods must be reopened first.",
+            "Existing unlocked attendance records in this pay period will be replaced. Original files and audit history are retained. Approved or exported periods must be reopened first.",
           confirmLabel: "Replace and save",
           tone: "danger",
         }))
@@ -245,7 +245,7 @@ export function DtrImport({
         role="group"
         aria-label={`Step ${activeStep + 1} of 4`}
       >
-        <ol className={styles.importSteps} aria-label="DTR import progress">
+        <ol className={styles.importSteps} aria-label="Attendance import progress">
           {stepLabels.map((label, index) => (
             <li
               key={label}
@@ -283,7 +283,7 @@ export function DtrImport({
               <h3 id="dtr-file-title" tabIndex={-1}>
                 Choose attendance file
               </h3>
-              <p>Start with an Excel or CSV export from your DTR device.</p>
+              <p>Start with an Excel or CSV export from your time clock.</p>
             </div>
           </div>
           <div
@@ -807,7 +807,7 @@ export function DtrImport({
                     (row.data.calculation.statuses.includes("WFH")
                       ? "WFH"
                       : row.data.calculation.statuses.includes("OB")
-                        ? "OB"
+                        ? "Official Business"
                         : "NORMAL"),
                 );
                 setDayStart(row.data.calculation.schedule?.shiftStart ?? "");
@@ -931,8 +931,8 @@ export function DtrImport({
                       }
                     >
                       <option value="NORMAL">Office / normal</option>
-                      <option value="WFH">WFH</option>
-                      <option value="OB">OB (Official business)</option>
+                      <option value="WFH">Work from home</option>
+                      <option value="OB">Official Business</option>
                     </select>
                   </label>
                   <label className={styles.field}>

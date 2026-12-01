@@ -11,6 +11,8 @@ export type Department = {
 
 export type Branch = {
   id: string;
+  companyId?: string | null;
+  companyName?: string | null;
   code: string;
   name: string;
   description: string | null;
@@ -57,6 +59,7 @@ export type BranchListResponse = {
 };
 
 export const emptyBranchForm: BranchForm = {
+  companyId: "",
   code: "",
   name: "",
   description: "",

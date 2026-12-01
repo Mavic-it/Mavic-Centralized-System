@@ -4,6 +4,7 @@ import { useState } from "react";
 import { inquiryApi, type Lookup, type Metadata, label } from "./types";
 import css from "./workspace.module.css";
 import { InquiryReminderPolicy } from "./inquiry-reminder-policy";
+
 export function InquirySettings({
   meta,
   onSaved,
@@ -19,37 +20,18 @@ export function InquirySettings({
     return <div role="alert">Inquiry settings access is required.</div>;
   if (!meta.permissions.manageSettings)
     return (
-      <section>
+      <div className={css.settingsSections}>
         <InquiryReminderPolicy meta={meta} />
-        <h2>Inquiry lookup values</h2>
-        <p>Your access is view only.</p>
-        <div className={css.scroll}>
-          <table className={css.table}>
-            <thead>
-              <tr>
-                <th scope="col">Category</th>
-                <th scope="col">Label</th>
-                <th scope="col">State</th>
-              </tr>
-            </thead>
-            <tbody>
-              {meta.lookups.map((l) => (
-                <tr key={l.id}>
-                  <td>{label(l.kind)}</td>
-                  <td>{l.label}</td>
-                  <td>{l.active ? "Active" : "Inactive"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        <LookupTable lookups={meta.lookups} />
+      </div>
     );
   return (
-    <div className={css.sections}>
+    <div className={css.settingsSections}>
       <InquiryReminderPolicy meta={meta} />
       <FormLayout
         key={editing?.id ?? kind}
+        className={css.lookupForm}
+        density="compact"
         onSubmit={async (e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
@@ -82,7 +64,10 @@ export function InquirySettings({
             {error}
           </div>
         )}
-        <div className={css.fields}>
+        <div
+          className={`${css.fields} ${css.lookupFields}`}
+          data-form-grid="custom"
+        >
           <label>
             Category
             <select
@@ -118,7 +103,7 @@ export function InquirySettings({
               defaultValue={editing?.position ?? 0}
             />
           </label>
-          <div className={css.checks}>
+          <div className={`${css.checks} ${css.lookupChecks}`}>
             <label>
               <input
                 name="active"
@@ -148,39 +133,126 @@ export function InquirySettings({
           )}
         </div>
       </FormLayout>
-      <div className={css.scroll}>
-        <table className={css.table}>
+      <LookupTable
+        key={meta.lookups.length}
+        lookups={meta.lookups}
+        onEdit={setEditing}
+      />
+    </div>
+  );
+}
+
+function LookupTable({
+  lookups,
+  onEdit,
+}: {
+  lookups: Lookup[];
+  onEdit?: (lookup: Lookup) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(lookups.length / pageSize));
+  const firstIndex = (page - 1) * pageSize;
+  const pageLookups = lookups.slice(firstIndex, firstIndex + pageSize);
+  const firstValue = lookups.length ? firstIndex + 1 : 0;
+  const lastValue = Math.min(firstIndex + pageSize, lookups.length);
+
+  return (
+    <section className={css.lookupTablePanel} aria-labelledby="lookup-values-title">
+      <header className={css.lookupTableHeader}>
+        <div>
+          <h2 id="lookup-values-title">Lookup values</h2>
+          <p>
+            {onEdit
+              ? "Deactivate values to preserve historical references."
+              : "Your access is view only."}
+          </p>
+        </div>
+        <span className={css.lookupTotal}>
+          {lookups.length.toLocaleString()} values
+        </span>
+      </header>
+      <div
+        className={`${css.scroll} ${css.lookupScroll}`}
+        role="region"
+        aria-label="Lookup values table"
+        tabIndex={0}
+      >
+        <table className={`${css.table} ${css.lookupTable}`}>
+          <caption className="visually-hidden">Inquiry lookup values</caption>
           <thead>
             <tr>
-              {["Category", "Label", "Order", "State", "Action"].map((h) => (
-                <th key={h} scope="col">
-                  {h}
+              {(onEdit
+                ? ["Category", "Label", "Order", "State", "Action"]
+                : ["Category", "Label", "State"]
+              ).map((heading) => (
+                <th key={heading} scope="col">
+                  {heading}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {meta.lookups.map((l) => (
-              <tr key={l.id}>
-                <td>{label(l.kind)}</td>
-                <td>
-                  {l.label}
-                  {l.reservable ? " · Reservable" : ""}
-                </td>
-                <td>{l.position}</td>
-                <td>{l.active ? "Active" : "Inactive"}</td>
-                <td>
-                  <button onClick={() => setEditing(l)}>Edit</button>
-                </td>
+            {pageLookups.length ? (
+              pageLookups.map((lookup) => (
+                <tr key={lookup.id}>
+                  <td>{label(lookup.kind)}</td>
+                  <td>
+                    {lookup.label}
+                    {lookup.reservable ? " · Reservable" : ""}
+                  </td>
+                  {onEdit && <td>{lookup.position}</td>}
+                  <td>{lookup.active ? "Active" : "Inactive"}</td>
+                  {onEdit && (
+                    <td>
+                      <button
+                        className={css.lookupEdit}
+                        type="button"
+                        onClick={() => onEdit(lookup)}
+                      >
+                        Edit
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan={onEdit ? 5 : 3}>No lookup values yet.</td>
               </tr>
-            ))}
+            )}
           </tbody>
         </table>
       </div>
-      <p>
-        Deactivate values to retain historical references. Referenced values
-        cannot be deleted.
-      </p>
-    </div>
+      {pageCount > 1 && (
+        <nav className={css.lookupPagination} aria-label="Lookup value pages">
+          <span>
+            Showing {firstValue.toLocaleString()}–{lastValue.toLocaleString()} of{" "}
+            {lookups.length.toLocaleString()} values
+          </span>
+          <div>
+            <button
+              type="button"
+              disabled={page <= 1}
+              aria-label="Previous lookup values page"
+              onClick={() => setPage((current) => current - 1)}
+            >
+              Previous
+            </button>
+            <span aria-current="page">
+              {page} / {pageCount}
+            </span>
+            <button
+              type="button"
+              disabled={page >= pageCount}
+              aria-label="Next lookup values page"
+              onClick={() => setPage((current) => current + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </nav>
+      )}
+    </section>
   );
 }

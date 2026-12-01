@@ -10,11 +10,15 @@ describe.runIf(process.env.ADMIN_BRANCH_DB_TEST==='true')('PostgreSQL administra
   try{
    await runner.query(`
     CREATE TEMP TABLE users(id text PRIMARY KEY,role text,branch_id text,employee_id text) ON COMMIT DROP;
-    CREATE TEMP TABLE branches(id text PRIMARY KEY,name text,status text,manager_user_id text) ON COMMIT DROP;
+    CREATE TEMP TABLE companies(id text PRIMARY KEY,status text) ON COMMIT DROP;
+    CREATE TEMP TABLE user_company_access(user_id text,company_id text) ON COMMIT DROP;
+    CREATE TEMP TABLE branches(id text PRIMARY KEY,name text,status text,manager_user_id text,company_id text DEFAULT 'company-a') ON COMMIT DROP;
     CREATE TEMP TABLE user_branch_access(LIKE public.user_branch_access INCLUDING ALL) ON COMMIT DROP;
     CREATE TEMP TABLE audit_logs(id text,user_id text,action text,resource text,details jsonb,created_at timestamptz) ON COMMIT DROP;
     CREATE TEMP VIEW employee_branch_access AS SELECT user_id,mode,branch_ids FROM user_branch_access;
     INSERT INTO users VALUES ('manager','BRANCH_MANAGER','first',NULL),('employee','EMPLOYEE','first',NULL),('actor','SUPER_ADMIN',NULL,NULL);
+    INSERT INTO companies VALUES ('company-a','ACTIVE');
+    INSERT INTO user_company_access VALUES ('manager','company-a');
     INSERT INTO branches VALUES ('first','First','ACTIVE',NULL),('second','Second','ACTIVE','manager'),('third','Third','ACTIVE',NULL),('inactive','Inactive','INACTIVE',NULL);
    `);
    const scoped={query:runner.manager.query.bind(runner.manager),transaction:<T>(fn:(m:EntityManager)=>Promise<T>)=>runner.manager.transaction(fn)} as DataSource;
@@ -35,6 +39,8 @@ describe.runIf(process.env.ADMIN_BRANCH_DB_TEST==='true')('PostgreSQL administra
    const audit=await runner.query(`SELECT user_id,details FROM audit_logs WHERE resource='user_branch_access' ORDER BY created_at,id`);
    expect(audit).toHaveLength(3);expect(audit.every((a:{user_id:string})=>a.user_id==='actor')).toBe(true);
    expect(audit.some((a:{details:{after:{mode:string}}})=>a.details.after.mode==='ALL')).toBe(true);
+   await runner.query("DELETE FROM user_company_access WHERE user_id='manager'");
+   expect(await branches.listAccessibleBranches('manager','first','BRANCH_MANAGER')).toEqual([]);
   }finally{await runner.rollbackTransaction();await runner.release();await db.destroy();}
  });
 });

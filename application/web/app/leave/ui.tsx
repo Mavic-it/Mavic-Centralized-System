@@ -121,6 +121,20 @@ export function Filters({
   return (
     <div className={css.filters} role="group" aria-label="Filter leave records">
       <label>
+        Branch
+        <select
+          value={values.branchId ?? ""}
+          onChange={(e) => onChange("branchId", e.target.value)}
+        >
+          <option value="">All authorized branches</option>
+          {context.branches.map((branch) => (
+            <option value={branch.id} key={branch.id}>
+              {branch.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
         Employee
         <select
           value={values.employeeId ?? ""}

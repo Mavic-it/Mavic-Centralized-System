@@ -57,7 +57,12 @@ export class UserController {
     }
     if (branchId && !scope.includes(branchId)) throw new ForbiddenException('Account branch access denied.');
     const accounts = (await Promise.all((branchId ? [branchId] : scope).map((id) => this.service.list(id)))).flat();
-    return accounts.filter((account) => ['EMPLOYEE', 'STAFF'].includes(account.role));
+    const visible = request.user?.role === 'IT_ADMIN'
+      ? accounts
+      : accounts.filter((account) => ['EMPLOYEE', 'STAFF'].includes(account.role));
+    return visible.map(account => ({ ...account,
+      accessibleBranches: account.accessibleBranches?.filter(branch => scope.includes(branch.id)),
+    }));
   }
 
   private async accountBranchScope(request: AuthenticatedRequest): Promise<string[] | undefined> {
@@ -65,12 +70,23 @@ export class UserController {
     if (!actor || !['SUPER_ADMIN', 'IT_ADMIN', 'HR_ADMIN', 'BRANCH_MANAGER'].includes(actor.role)) {
       throw new ForbiddenException('User access denied.');
     }
-    if (['HR_ADMIN','BRANCH_MANAGER'].includes(actor.role) && actor.branchIds !== undefined) return actor.branchIds;
-    if (actor.role === 'SUPER_ADMIN' || actor.role === 'IT_ADMIN' ||
+    if (['IT_ADMIN','HR_ADMIN','BRANCH_MANAGER'].includes(actor.role) && actor.branchIds !== undefined) return actor.branchIds;
+    if (actor.role === 'SUPER_ADMIN' ||
       (actor.role === 'HR_ADMIN' && !actor.branchId)) return undefined;
+    if (actor.role === 'IT_ADMIN') {
+      const access = await this.auth.getBranchAccess(actor.userId);
+      return access.branches.map((branch) => branch.id);
+    }
     if (!actor.branchId) throw new ForbiddenException('Branch assignment required.');
     const access = await this.auth.getBranchAccess(actor.userId);
     return access.branches.map((branch) => branch.id);
+  }
+
+  private async assertITAdminBranch(request: AuthenticatedRequest, branchId?: string | null) {
+    if (request.user?.role !== 'IT_ADMIN') return;
+    const scope = await this.accountBranchScope(request);
+    if (!branchId || !scope?.includes(branchId))
+      throw new ForbiddenException('Account company access denied.');
   }
 
   @Get('me/preferences')
@@ -116,6 +132,9 @@ export class UserController {
     if (!request.user || !['SUPER_ADMIN','IT_ADMIN'].includes(request.user.role)) throw new ForbiddenException('Administrator account access management required.');
     const target = await this.service.findById(id);
     if (!target || !['HR_ADMIN','BRANCH_MANAGER'].includes(target.role)) throw new BadRequestException('Select an HR administrator or branch manager account.');
+    if (target.role === 'BRANCH_MANAGER' && request.user.role !== 'SUPER_ADMIN')
+      throw new ForbiddenException('Only a Super Admin can grant Branch Manager access to multiple branches.');
+    await this.assertITAdminBranch(request, target.branchId);
     return target;
   }
   @Get(':id/branch-access')
@@ -181,6 +200,7 @@ export class UserController {
         'Only a Super Admin can create another Super Admin account.',
       );
     }
+    await this.assertITAdminBranch(request, input.branchId);
     try {
       if (!this.provisioning) throw new ServiceUnavailableException('Account credential delivery is unavailable.');
       return await this.provisioning.create({
@@ -204,6 +224,8 @@ export class UserController {
   @RequirePermission('users', 'UPDATE', 'ALL')
   async regenerateCredentials(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
     if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new BadRequestException('Invalid account identifier.');
+    const target = await this.service.findById(id);
+    await this.assertITAdminBranch(request, target?.branchId);
     if (!this.provisioning) throw new ServiceUnavailableException('Account credential delivery is unavailable.');
     return this.provisioning.regenerate(id, request.user!);
   }
@@ -223,10 +245,19 @@ export class UserController {
         'Only a Super Admin can change a Super Admin account.',
       );
     }
+    await this.assertITAdminBranch(request, target.branchId);
     if (input.status !== 'ACTIVE' && request.user?.userId === id) {
       throw new BadRequestException('You cannot deactivate your own account.');
     }
-    const account = await this.service.updateStatus(id, input.status);
+    let account: UserRecord | undefined;
+    try {
+      account = await this.service.updateStatus(id, input.status,
+        request.user?.role === 'IT_ADMIN' ? await this.accountBranchScope(request) : undefined);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Account company access denied.')
+        throw new ForbiddenException(error.message);
+      throw error;
+    }
     if (!account) throw new BadRequestException('User account not found.');
     if (input.status === 'INACTIVE') await this.auth.revokeSessionsForUser(id);
     return {
@@ -266,6 +297,8 @@ export class UserController {
     }
     if ((target.role === 'BRANCH_MANAGER' || input.role === 'BRANCH_MANAGER') && actor?.role !== 'SUPER_ADMIN')
       throw new ForbiddenException('Only a Super Admin can change a Branch Manager role or primary branch.');
+    await this.assertITAdminBranch(request, target.branchId);
+    if (input.branchId !== undefined) await this.assertITAdminBranch(request, input.branchId);
 
     try {
       const account = await this.service.updateRole(
@@ -274,6 +307,7 @@ export class UserController {
         input.employeeId,
         input.branchId,
         actor?.userId,
+        actor?.role === 'IT_ADMIN' ? await this.accountBranchScope(request) : undefined,
       );
       if (!account) throw new BadRequestException('User account not found.');
       await this.auth.revokeSessionsForUser(id);
@@ -283,6 +317,8 @@ export class UserController {
         message: 'Account role updated successfully',
       };
     } catch (error) {
+      if (error instanceof Error && error.message === 'Account company access denied.')
+        throw new ForbiddenException(error.message);
       if (error instanceof BadRequestException) throw error;
       if (error instanceof Error) throw new BadRequestException(error.message);
       throw error;
@@ -304,10 +340,14 @@ export class UserController {
         'Only a Super Admin can delete a Super Admin account.',
       );
     }
+    await this.assertITAdminBranch(request, target?.branchId);
     try {
-      await this.service.deleteAccount(id);
+      await this.service.deleteAccount(id,
+        request.user?.role === 'IT_ADMIN' ? await this.accountBranchScope(request) : undefined);
       return { success: true, message: 'Account deleted successfully' };
     } catch (error) {
+      if (error instanceof Error && error.message === 'Account company access denied.')
+        throw new ForbiddenException(error.message);
       if (
         error instanceof Error &&
         error.message === 'User account not found.'

@@ -45,7 +45,7 @@ export const pageGuides: Record<string, readonly [string, string, string]> = {
   "/attendance": [
     "Choose a date or period to view attendance.",
     "Use filters to find the records you need.",
-    "Use Official Business to file off-site work with estimated times and a reason. Approval adds dated OB coverage to DTR; original punches remain unchanged.",
+    "Use Official Business to file off-site work with estimated times and a reason. Approval adds the approved time to attendance records; original punches remain unchanged.",
   ],
   "/tasks": [
     "Find a task using search, filters or the status tabs.",
@@ -83,23 +83,23 @@ export const pageGuides: Record<string, readonly [string, string, string]> = {
     "Export the report when you are ready.",
   ],
   "/reservations": [
-    "Check upcoming bookings and requests that need attention.",
-    "Open the booking list to find a reservation.",
-    "Open a booking to see its details and next action.",
+    "Check upcoming reservations and requests that need attention.",
+    "Open the reservation list to find a reservation.",
+    "Open a reservation to see its details and next action.",
   ],
   "/reservations/list": [
-    "Find a booking using search or filters.",
-    "Open it to check the space, dates and booking details.",
-    "Use the available action to move the booking to its next step.",
+    "Find a reservation using search or filters.",
+    "Open it to check the space, dates and reservation details.",
+    "Use the available action to move the reservation to its next step.",
   ],
   "/reservations/spaces": [
-    "Review the spaces available for bookings.",
+    "Review the spaces available for reservations.",
     "Open a space to view or edit its details when allowed.",
     "Keep capacity and availability information up to date.",
   ],
   "/reservations/reports": [
     "Choose the reporting period and filters.",
-    "Review booking activity and totals.",
+    "Review reservation activity and totals.",
     "Export the results when needed.",
   ],
   "/reservations/settings": [

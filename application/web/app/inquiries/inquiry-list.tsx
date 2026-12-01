@@ -1,7 +1,8 @@
 "use client";
 import type { Collection, Inquiry, Metadata } from "./types";
-import { label, statuses } from "./types";
+import { label } from "./types";
 import css from "./workspace.module.css";
+
 export function InquiryList({
   data,
   meta,
@@ -14,56 +15,93 @@ export function InquiryList({
 }: {
   data: Collection;
   meta: Metadata;
-  view: string;
+  view: "table" | "cards";
   onOpen: (id: string) => void;
   selected: string[];
   onSelect: (ids: string[]) => void;
   page: number;
   onPage: (p: number) => void;
 }) {
-  const services = (r: Inquiry) =>
-    r.serviceIds
+  const services = (inquiry: Inquiry) =>
+    inquiry.serviceIds
       .map(
         (id) =>
-          meta.lookups.find((l) => l.id === id)?.label ?? "Historical service",
+          meta.lookups.find((lookup) => lookup.id === id)?.label ??
+          "Historical service",
       )
       .join(", ");
-  if (!data.items.length)
-    return <div className={css.empty}>No inquiries match these filters.</div>;
+
+  if (!data.items.length) {
+    return (
+      <div className={css.empty} role="status">
+        <h2>No inquiries found</h2>
+        <p>Try changing the search or filters to see more results.</p>
+      </div>
+    );
+  }
+
+  const pageCount = Math.max(1, Math.ceil(data.total / data.pageSize));
+  const firstItem = (page - 1) * data.pageSize + 1;
+  const lastItem = Math.min(page * data.pageSize, data.total);
+
   return (
     <>
-      <p className={css.muted}>
-        {data.total.toLocaleString()} inquiries · Page {page} of{" "}
-        {Math.max(1, Math.ceil(data.total / data.pageSize))}
-        {view === "kanban" ? " · Board shows this page of results" : ""}
+      <p className={css.listSummary}>
+        <span>
+          Showing {firstItem.toLocaleString()}–{lastItem.toLocaleString()} of{" "}
+          {data.total.toLocaleString()} inquiries
+        </span>
+        {view === "cards" && (
+          <span>Cards show this page of results.</span>
+        )}
       </p>
-      {view === "kanban" ? (
-        <div className={css.board}>
-          {statuses
-            .filter((s) => data.items.some((i) => i.status === s))
-            .map((status) => (
-              <section className={css.column} key={status}>
-                <h2>
-                  {label(status)} ·{" "}
-                  {data.items.filter((i) => i.status === status).length}
-                </h2>
-                {data.items
-                  .filter((i) => i.status === status)
-                  .map((i) => (
-                    <button key={i.id} onClick={() => onOpen(i.id)}>
-                      <small>{i.reference}</small>
-                      <strong>{i.clientName}</strong>
-                      <span>{services(i)}</span>
-                      <small>
-                        {i.branchName} · {i.assignedStaffName ?? "Unassigned"}
-                      </small>
-                    </button>
-                  ))}
-              </section>
-            ))}
+      {view === "cards" ? (
+        <div className={css.cardGrid} role="region" aria-label="Inquiry cards">
+          {data.items.map((item) => (
+            <button
+              className={css.inquiryCard}
+              type="button"
+              key={item.id}
+              aria-label={`Open inquiry ${item.clientName}, reference ${item.reference}, status ${label(item.status)}, service ${services(item) || "No services listed"}, branch ${item.branchName}, assigned to ${item.assignedStaffName ?? "Unassigned"}, date ${item.inquiryDate ?? "Date needs review"}, ${label(item.priority)} priority`}
+              onClick={() => onOpen(item.id)}
+            >
+              <span className={css.cardTop}>
+                <small className={css.cardReference}>{item.reference}</small>
+                <span
+                  className={`${css.badge} ${css.cardStatus}`}
+                  data-status={item.status}
+                >
+                  {label(item.status)}
+                </span>
+              </span>
+              <strong className={css.cardTitle}>{item.clientName}</strong>
+              <span className={css.cardServices}>
+                {services(item) || "No services listed"}
+              </span>
+              <span className={css.cardMeta}>
+                <span>
+                  <small>Branch</small>
+                  {item.branchName}
+                </span>
+                <span>
+                  <small>Assigned to</small>
+                  {item.assignedStaffName ?? "Unassigned"}
+                </span>
+              </span>
+              <span className={css.cardFooter}>
+                <small>{item.inquiryDate ?? "Date needs review"}</small>
+                <small>{label(item.priority)} priority</small>
+              </span>
+            </button>
+          ))}
         </div>
       ) : (
-        <div className={css.scroll}>
+        <div
+          className={css.scroll}
+          role="region"
+          aria-label="Inquiry table"
+          tabIndex={0}
+        >
           <table className={css.table}>
             <caption className="visually-hidden">Inquiry records</caption>
             <thead>
@@ -71,12 +109,17 @@ export function InquiryList({
                 <th scope="col">
                   {meta.permissions.archive && (
                     <input
+                      className={css.rowCheckbox}
                       aria-label="Select this page"
                       type="checkbox"
-                      checked={data.items.every((i) => selected.includes(i.id))}
-                      onChange={(e) =>
+                      checked={data.items.every((item) =>
+                        selected.includes(item.id),
+                      )}
+                      onChange={(event) =>
                         onSelect(
-                          e.target.checked ? data.items.map((i) => i.id) : [],
+                          event.target.checked
+                            ? data.items.map((item) => item.id)
+                            : [],
                         )
                       }
                     />
@@ -89,52 +132,65 @@ export function InquiryList({
                   "Services",
                   "Status",
                   "Assigned staff",
-                ].map((h) => (
-                  <th scope="col" key={h}>
-                    {h}
+                ].map((heading) => (
+                  <th scope="col" key={heading}>
+                    {heading}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {data.items.map((i) => (
-                <tr key={i.id}>
+              {data.items.map((item) => (
+                <tr
+                  key={item.id}
+                  className={css.clickableRow}
+                  onClick={() => onOpen(item.id)}
+                >
                   <td>
                     {meta.permissions.archive && (
                       <input
-                        aria-label={`Select ${i.reference}`}
+                        className={css.rowCheckbox}
+                        aria-label={`Select ${item.reference}`}
                         type="checkbox"
-                        checked={selected.includes(i.id)}
-                        onChange={(e) =>
+                        checked={selected.includes(item.id)}
+                        onClick={(event) => event.stopPropagation()}
+                        onChange={(event) =>
                           onSelect(
-                            e.target.checked
-                              ? [...selected, i.id]
-                              : selected.filter((id) => id !== i.id),
+                            event.target.checked
+                              ? [...selected, item.id]
+                              : selected.filter((id) => id !== item.id),
                           )
                         }
                       />
                     )}
                   </td>
                   <td>
-                    <button className={css.link} onClick={() => onOpen(i.id)}>
-                      {i.clientName}
+                    <button
+                      type="button"
+                      className={css.link}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onOpen(item.id);
+                      }}
+                    >
+                      {item.clientName}
                     </button>
-                    <small>{i.reference}</small>
+                    <small>{item.reference}</small>
                   </td>
-                  <td>{i.inquiryDate ?? "Needs review"}</td>
-                  <td>{i.branchName}</td>
-                  <td>{services(i) || "Unclassified"}</td>
+                  <td>{item.inquiryDate ?? "Needs review"}</td>
+                  <td>{item.branchName}</td>
+                  <td>{services(item) || "Unclassified"}</td>
                   <td>
-                    <span className={css.badge} data-status={i.status}>
-                      {label(i.status)}
+                    <span className={css.badge} data-status={item.status}>
+                      {label(item.status)}
                     </span>
-                    {i.legacyOutcome && (
-                      <small>Legacy {label(i.legacyOutcome)}</small>
+                    {item.legacyOutcome && (
+                      <small>Legacy {label(item.legacyOutcome)}</small>
                     )}
                   </td>
                   <td>
-                    {i.assignedStaffName ?? "Unassigned"}
-                    <small>{label(i.priority)} priority</small>
+                    {item.assignedStaffName ?? "Unassigned"}
+                    <small>{label(item.priority)} priority</small>
                   </td>
                 </tr>
               ))}
@@ -142,17 +198,29 @@ export function InquiryList({
           </table>
         </div>
       )}
-      <div className={css.actions}>
-        <button disabled={page <= 1} onClick={() => onPage(page - 1)}>
-          Previous
-        </button>
-        <button
-          disabled={page * data.pageSize >= data.total}
-          onClick={() => onPage(page + 1)}
-        >
-          Next
-        </button>
-      </div>
+      <nav className={css.actions} aria-label="Inquiry pages">
+        <span className={css.pageStatus}>
+          Page {page} of {pageCount}
+        </span>
+        <div className={css.pageButtons}>
+          <button
+            type="button"
+            aria-label="Previous inquiry page"
+            disabled={page <= 1}
+            onClick={() => onPage(page - 1)}
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            aria-label="Next inquiry page"
+            disabled={page >= pageCount}
+            onClick={() => onPage(page + 1)}
+          >
+            Next
+          </button>
+        </div>
+      </nav>
     </>
   );
 }

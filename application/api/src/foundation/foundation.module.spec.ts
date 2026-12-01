@@ -127,8 +127,13 @@ describe('MSPACES foundation modules', () => {
       email: 'frontdesk@bgc.mspaces.test',
       role: 'BRANCH_MANAGER',
       branchId: 'branch-1',
+      branchIds: undefined,
+      allBranches: undefined,
       expiresAt: undefined,
       mustChangePassword: false,
+      deniedPermissionKeys: [],
+      grantedPermissionKeys: [],
+      editPermissionKeys: [],
     });
 
     const branch = await branches.create({

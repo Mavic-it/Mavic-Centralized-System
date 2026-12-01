@@ -59,7 +59,7 @@ export default function Home() {
               MapPin,
               "01",
               "Find your space",
-              "Browse real spaces at your preferred branch.",
+              "Browse real spaces at your preferred location.",
             ],
             [
               CalendarDays,

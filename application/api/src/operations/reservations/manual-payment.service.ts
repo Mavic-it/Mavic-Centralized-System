@@ -15,6 +15,7 @@ import {
   registryEntry,
 } from '../../foundation/permissions/module-registry.js';
 import { ReservationManagementService } from './reservation-management.service.js';
+import { publicReservationBranch } from './public-booking-availability.js';
 import {
   matchesPaymentToken,
   proofLimit,
@@ -282,10 +283,10 @@ export class ManualPaymentService {
     });
     return this.policy(user, branchId);
   }
-  async publicAccounts(branchId: string) {
+  async publicAccounts(branchId: string, existingBooking = false) {
     return this.db.query(
       `SELECT ${accountFields} FROM reservation_payment_accounts WHERE is_active AND (branch_id=$1 OR branch_id IS NULL)
-      AND EXISTS(SELECT 1 FROM branches WHERE id=$1 AND is_active) ORDER BY branch_id NULLS LAST,is_default DESC,created_at`,
+      AND EXISTS(SELECT 1 FROM branches WHERE id=$1 AND is_active AND ${publicReservationBranch('branches', existingBooking)}) ORDER BY branch_id NULLS LAST,is_default DESC,created_at`,
       [branchId],
     );
   }
@@ -352,7 +353,7 @@ export class ManualPaymentService {
           new Date(String(r.payment_hold_until)).getTime() <= Date.now()),
       required: Boolean(r.manual_payment_required),
       submissions,
-      accounts: await this.publicAccounts(String(r.branch_id)),
+      accounts: await this.publicAccounts(String(r.branch_id), true),
       maxProofBytes: proofLimit(),
     };
   }
@@ -371,6 +372,9 @@ export class ManualPaymentService {
     try {
       return await this.db.transaction(async (m) => {
         const r = await this.owned(reference, token, m, true);
+        const availability = await m.query(`SELECT 1 FROM branches WHERE id=$1 AND is_active
+          AND ${publicReservationBranch('branches', true)}`, [r.branch_id]);
+        if (!availability.length) throw new ConflictException('This branch is not accepting payment proofs. Contact the branch for reconciliation.');
         if (
           !r.manual_payment_required ||
           !['PENDING', 'CONFIRMED'].includes(String(r.status)) ||

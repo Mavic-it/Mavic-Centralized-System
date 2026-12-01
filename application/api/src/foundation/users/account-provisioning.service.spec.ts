@@ -52,6 +52,7 @@ function setup() {
   const users = { createAccount: vi.fn().mockResolvedValue({ ...row }) };
   const auth = {
     canAccess: vi.fn().mockReturnValue(true),
+    getBranchAccess: vi.fn().mockResolvedValue({ branches: [{ id: 'branch-1', name: 'Branch 1' }] }),
     hashPassword: vi.fn().mockReturnValue('one-way-hash'),
     revokeSessionsForUser: vi.fn(),
   };
@@ -158,6 +159,25 @@ describe('Account provisioning credential delivery', () => {
       service.regenerate(row.id, { ...actor, role: 'IT_ADMIN' }),
     ).rejects.toThrow('Only a Super Admin');
     expect(email.sendCredential).not.toHaveBeenCalled();
+  });
+  it('checks IT Admin company scope inside credential preparation and before account creation', async () => {
+    const { service, row, users, email, auth } = setup();
+    const itAdmin = { ...actor, role: 'IT_ADMIN' };
+    await expect(service.create({ name: 'Other', email: 'other@example.test', role: 'STAFF', branchId: 'other-branch' }, itAdmin))
+      .rejects.toThrow('Account company access denied');
+    expect(users.createAccount).not.toHaveBeenCalled();
+    row.branchId = 'other-branch';
+    await expect(service.regenerate(row.id, itAdmin)).rejects.toThrow('Account company access denied');
+    expect(email.sendCredential).not.toHaveBeenCalled();
+    expect(auth.getBranchAccess).toHaveBeenCalledWith(actor.userId);
+  });
+  it('passes IT Admin scope into account creation after employee branch resolution', async () => {
+    const { service, users } = setup();
+    users.createAccount.mockRejectedValueOnce(new Error('Account company access denied.'));
+    await expect(service.create({ name: 'Person', email: 'person@example.test', role: 'STAFF',
+      branchId: 'branch-1', employeeId: 'employee-1' }, { ...actor, role: 'IT_ADMIN' }))
+      .rejects.toThrow('Account company access denied.');
+    expect(users.createAccount).toHaveBeenCalledWith(expect.objectContaining({ allowedBranchIds: ['branch-1'] }));
   });
   it('rejects self-regeneration and established accounts', async () => {
     const { service, row, email } = setup();

@@ -17,8 +17,9 @@ import { AuthorizationService } from '../../security/authorization/authorization
 import type { DataSource } from 'typeorm';
 import { MODULE_PERMISSION_REGISTRY, defaultModuleAccess, registryEntry } from '../permissions/module-registry.js';
 import { getDataSourceToken } from '@nestjs/typeorm';
-import { Inject } from '@nestjs/common';
+import { Inject, Optional } from '@nestjs/common';
 import { inquiryApiPermission } from '../permissions/inquiry-api-permission.js';
+import { EffectiveModuleService, moduleOwner, completesExistingWorkflow } from '../permissions/effective-module.service.js';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -26,6 +27,7 @@ export class AuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly authorization: AuthorizationService,
     @Inject(getDataSourceToken()) private readonly dataSource?: DataSource,
+    @Optional() private readonly effectiveModules?: EffectiveModuleService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -121,6 +123,20 @@ export class AuthGuard implements CanActivate {
       if (moduleAccessMode !== 'DENY') {
         user.moduleAccessKey = pathKey;
         user.moduleAccessMode = moduleAccessMode;
+      }
+      const owner = moduleOwner(pathKey);
+      if (owner && this.effectiveModules) {
+        const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(request.method ?? 'GET');
+        const effectiveBranchIds = await this.effectiveModules.effectiveScope(user, owner, mutation,
+          completesExistingWorkflow(path, request.method ?? 'GET'));
+        const rawBranch = request.params?.branchId ?? request.body?.branchId ?? request.query?.branchId;
+        const requestedBranch = Array.isArray(rawBranch) ? rawBranch[0] : rawBranch;
+        if (!effectiveBranchIds.length || (requestedBranch && !effectiveBranchIds.includes(requestedBranch)))
+          throw new ForbiddenException('Module unavailable for the selected branch');
+        // Downstream service queries receive the same finite, allowed scope.
+        user.branchIds = effectiveBranchIds;
+        user.allBranches = false;
+        if (!user.branchId || !effectiveBranchIds.includes(user.branchId)) user.branchId = effectiveBranchIds[0];
       }
     }
 

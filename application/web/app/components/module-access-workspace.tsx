@@ -4,10 +4,12 @@ import { AccountOptionsLoading, PermissionRowsLoading } from "./module-access-lo
 
 import { PageHeading, PageHeader } from "./page-heading";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Check, ChevronDown, ChevronRight, LockKeyhole, RotateCcw, Save, Search, ShieldCheck } from "lucide-react";
 import { notifyError, notifySuccess } from "../lib/notifications";
 import { useConfirmation } from "./ui/confirmation-provider";
 import { handleApiUnauthorized } from "../lib/handle-api-unauthorized";
+import { replaceWorkspaceSearchParams } from "../lib/replace-workspace-search-params";
 
 type Role = "SUPER_ADMIN"|"IT_ADMIN"|"HR_ADMIN"|"BRANCH_MANAGER"|"STAFF"|"EMPLOYEE";
 type Account = {id:string;name:string;email:string;role:Role;employeeId:string|null;branchId:string|null;branchName:string|null;status:string};
@@ -21,13 +23,18 @@ const roleNames:Record<Role,string>={SUPER_ADMIN:"Super Admin",IT_ADMIN:"IT Admi
 
 export default function ModuleAccessWorkspace(){
   const confirm = useConfirmation();
-  const [accounts,setAccounts]=useState<Account[]>([]),[branches,setBranches]=useState<Branch[]>([]),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[branchId,setBranchId]=useState(""),[accountSearch,setAccountSearch]=useState(""),[moduleSearch,setModuleSearch]=useState(""),[roleFilter,setRoleFilter]=useState("ALL"),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[failed,setFailed]=useState(false),[expanded,setExpanded]=useState<string[]>([]),[pending,setPending]=useState<Record<string,"INHERIT"|AccessMode>>({}),[selectedId,setSelectedId]=useState(""),[bulkIds,setBulkIds]=useState<string[]>([]),[accessFilter,setAccessFilter]=useState<"ALL"|AccessMode|"CHANGED">("ALL");
+  const searchParams = useSearchParams();
+  const requestedRole = searchParams.get("role");
+  const requestedAccessFilter = searchParams.get("access");
+  const [accounts,setAccounts]=useState<Account[]>([]),[branches,setBranches]=useState<Branch[]>([]),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[branchId,setBranchId]=useState(() => searchParams.get("branch") ?? ""),[accountSearch,setAccountSearch]=useState(""),[moduleSearch,setModuleSearch]=useState(() => (searchParams.get("module") ?? "").slice(0, 120)),[roleFilter,setRoleFilter]=useState(() => requestedRole && Object.hasOwn(roleNames, requestedRole) ? requestedRole : "ALL"),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[failed,setFailed]=useState(false),[expanded,setExpanded]=useState<string[]>(() => (searchParams.get("open") ?? "").split(",").filter(key => /^[a-z0-9._:-]{1,100}$/i.test(key)).slice(0, 60)),[pending,setPending]=useState<Record<string,"INHERIT"|AccessMode>>({}),[selectedId,setSelectedId]=useState(() => searchParams.get("account") ?? ""),[bulkIds,setBulkIds]=useState<string[]>([]),[accessFilter,setAccessFilter]=useState<"ALL"|AccessMode|"CHANGED">(() => ["ALL", "VIEW", "EDIT", "DENY", "CHANGED"].includes(requestedAccessFilter ?? "") ? requestedAccessFilter as "ALL"|AccessMode|"CHANGED" : "ALL");
   useEffect(()=>{let active=true;Promise.all([request<Account[]>("/api/users/module-access/accounts"),request<Branch[]>("/api/users/branch-options")]).then(([users,branchData])=>{if(!active)return;setAccounts(users);setBranches(branchData);}).catch(error=>{if(active){setFailed(true);notifyError(error instanceof Error?error.message:"Unable to load module access.");}}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
   const [previewFailure, setPreviewFailure] = useState<{ id: string; message: string } | null>(null);
   const [previewRetry, setPreviewRetry] = useState(0);
   const scopedAccounts=useMemo(()=>accounts.filter(user=>(!branchId||user.branchId===branchId)&& (roleFilter==="ALL"||user.role===roleFilter) && (!accountSearch||`${user.name} ${user.email} ${user.role}`.toLowerCase().includes(accountSearch.toLowerCase()))),[accounts,branchId,roleFilter,accountSearch]);
   const visibleBulkIds=bulkIds.filter(id=>scopedAccounts.some(user=>user.id===id));
   const activeSelectedId=scopedAccounts.some(user=>user.id===selectedId)?selectedId:scopedAccounts[0]?.id??"";
+  useEffect(()=>{replaceWorkspaceSearchParams({branch:branchId||null,role:roleFilter==="ALL"?null:roleFilter,module:moduleSearch||null,access:accessFilter==="ALL"?null:accessFilter,open:expanded.length?expanded.join(","):null});},[branchId,roleFilter,moduleSearch,accessFilter,expanded]);
+  useEffect(()=>{if(!loading)replaceWorkspaceSearchParams({account:activeSelectedId||null});},[activeSelectedId,loading]);
   useEffect(()=>{let active=true;if(!activeSelectedId)return;request<Snapshot>(`/api/users/module-access/${encodeURIComponent(activeSelectedId)}`).then(data=>{if(active){setSnapshot(data);setPending({});}}).catch(error=>{if(active){const message=error instanceof Error?error.message:"Unable to load permissions.";setPreviewFailure({id:activeSelectedId,message});notifyError(message);}});return()=>{active=false;};},[activeSelectedId,previewRetry]);
   const displaySnapshot=snapshot?.user.id===activeSelectedId?snapshot:null;
   const rows=displaySnapshot?.permissions??[];const matched=rows.filter(item=>`${item.label} ${item.key} ${item.path}`.toLowerCase().includes(moduleSearch.toLowerCase()));const included=new Set(matched.map(item=>item.key));for(const match of matched){let parent=match.parentKey;while(parent){included.add(parent);parent=rows.find(item=>item.key===parent)?.parentKey;}}const searchShown=rows.filter(item=>!moduleSearch||included.has(item.key));

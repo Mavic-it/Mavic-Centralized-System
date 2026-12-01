@@ -5,6 +5,7 @@ import { Clock3, ListChecks, CalendarDays } from "lucide-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DialogProvider } from "../components/ui/confirmation-provider";
 import { AttendanceSectionNav } from "./attendance-section-nav";
+import { BranchScheduleLoading } from "./attendance-loading";
 import { DtrLoading } from "./dtr-loading";
 import { DtrLedger } from "./dtr-ledger";
 import { DtrImport } from "./dtr-import";
@@ -25,7 +26,7 @@ const items = [
   },
   {
     id: "dtr",
-    label: "Attendance & DTR",
+    label: "Attendance records",
     description: "Import, review & export",
     icon: ListChecks,
   },
@@ -61,7 +62,7 @@ describe("attendance navigation and loading", () => {
         onChange: () => {},
       }),
     );
-    expect(html).not.toContain("Attendance &amp; DTR");
+    expect(html).not.toContain("Attendance records");
     expect(html).not.toContain("Weekly roster");
   });
   it("announces loading once and hides structural placeholders", () => {
@@ -69,6 +70,13 @@ describe("attendance navigation and loading", () => {
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('aria-label="Loading saved attendance"');
     expect(html).toContain('aria-hidden="true"');
+  });
+  it("shows a branch schedule skeleton instead of editable default values while loading", () => {
+    const html = renderToStaticMarkup(createElement(BranchScheduleLoading));
+    expect(html).toContain('aria-label="Loading branch schedule"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).not.toContain("<input");
   });
   it("can produce an isolated visual fixture using real attendance components", () => {
     if (process.env.ATTENDANCE_VISUAL_FIXTURE !== "true") return;

@@ -80,7 +80,7 @@ export function BranchCards(props: BranchTableProps) {
                   {branch.name}
                 </button>
               </h3>
-              <p>{branch.code}</p>
+              <p>{branch.code} · {branch.companyName ?? "Company assignment pending"}</p>
             </div>
             <span
               className={`${s.pill} ${branch.status === "ACTIVE" ? s.active : ""}`}

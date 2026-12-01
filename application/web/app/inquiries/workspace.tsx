@@ -1,6 +1,10 @@
 "use client";
 import { FormLayout } from "@/app/components/ui/form-layout";
 import { useState } from "react";
+import {
+  CARD_TABLE_VIEWS,
+  useRememberedView,
+} from "../lib/use-remembered-view";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +22,7 @@ import {
 import { RealtimeQueryProvider } from "../components/realtime-query-provider";
 import { PageHeading, PageHeader } from "../components/page-heading";
 import { notifySuccess } from "../lib/notifications";
+import { replaceWorkspaceSearchParams } from "../lib/replace-workspace-search-params";
 import {
   inquiryApi,
   label,
@@ -164,14 +169,22 @@ function Content({ section }: { section: InquirySection }) {
     ),
   );
   const [page, setPage] = useState(1),
-    [view, setView] = useState("table"),
+    [view, setView] = useRememberedView(
+      "inquiries-list",
+      "table",
+      CARD_TABLE_VIEWS,
+    ),
     [selected, setSelected] = useState<string[]>([]),
-    [opened, setOpened] = useState<string | null>(null),
+    [opened, setOpenedState] = useState<string | null>(() => initial.get("record")),
     [editing, setEditing] = useState<Inquiry | true | null>(null),
     [importing, setImporting] = useState(false),
     [bulk, setBulk] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  function setOpened(id: string | null) {
+    setOpenedState(id);
+    replaceWorkspaceSearchParams({ record: id });
+  }
   const client = useQueryClient();
   const meta = useQuery({
     queryKey: ["inquiries", "metadata"],
@@ -210,9 +223,11 @@ function Content({ section }: { section: InquirySection }) {
     }
     setFilters(next);
     const url = new URL(window.location.href);
-    url.search = new URLSearchParams(
+    const params = new URLSearchParams(
       Object.entries(next).filter(([, v]) => v),
-    ).toString();
+    );
+    if (opened) params.set("record", opened);
+    url.search = params.toString();
     window.history.replaceState(null, "", url);
     setPage(1);
     setSelected([]);
@@ -425,10 +440,27 @@ function Content({ section }: { section: InquirySection }) {
     setPage(1);
     setSelected([]);
     const url = new URL(window.location.href);
-    url.search = "";
+    url.search = opened ? new URLSearchParams({ record: opened }).toString() : "";
     window.history.replaceState(null, "", url);
     setFiltersExpanded(false);
   };
+  const exportControl = m.permissions.export ? (
+    <details className={css.exportMenu}>
+      <summary className={css.button}>
+        <Download size={16} aria-hidden="true" /> Export
+      </summary>
+      <div className={css.exportOptions}>
+        {["csv", "xlsx", "pdf"].map((format) => (
+          <a
+            key={format}
+            href={`/api/inquiries/export?${q}&format=${format}${section === "reports" ? "&summary=true" : ""}`}
+          >
+            {format.toUpperCase()}
+          </a>
+        ))}
+      </div>
+    </details>
+  ) : null;
   return (
     <div className={css.workspace}>
       <PageHeader className={css.top}>
@@ -447,7 +479,7 @@ function Content({ section }: { section: InquirySection }) {
             {filters.branchId
               ? m.branches.find((branch) => branch.id === filters.branchId)
                   ?.name ?? "Selected branch"
-              : "All authorized branches"}
+              : "All branches"}
           </span>
           {m.permissions.import && m.permissions.create && (
             <button
@@ -457,7 +489,7 @@ function Content({ section }: { section: InquirySection }) {
               onClick={() => setImporting(true)}
               aria-haspopup="dialog"
             >
-              <Upload size={17} aria-hidden="true" /> Import records
+              <Upload size={17} aria-hidden="true" /> Import inquiries
             </button>
           )}
           {m.permissions.create && (
@@ -491,11 +523,11 @@ function Content({ section }: { section: InquirySection }) {
         <section className={`${css.panel} ${css.filterPanel}`} aria-label="Inquiry filters">
           <div className={css.filterHeader}>
             <div>
-              <h2>Refine this view</h2>
+              <h2>Search and filter</h2>
               <p>
                 {activeFilterCount
                   ? `${activeFilterCount} filter${activeFilterCount === 1 ? "" : "s"} applied`
-                  : "Choose a few filters to focus the results."}
+                  : "Use search and filters to narrow the results."}
               </p>
             </div>
             <div className={css.filterActions}>
@@ -572,51 +604,54 @@ function Content({ section }: { section: InquirySection }) {
       ) : (
         data.data && (
           <>
-            <div className={css.toolbar}>
-              {section === "list" ? (
-                <div className={css.actions}>
-                  <button
-                    aria-pressed={view === "table"}
-                    onClick={() => setView("table")}
-                  >
-                    Table
-                  </button>
-                  <button
-                    aria-pressed={view === "kanban"}
-                    onClick={() => setView("kanban")}
-                  >
-                    Kanban
-                  </button>
+            {section === "list" ? (
+              <section
+                className={css.panel}
+                id="inquiry-results"
+                aria-label="Inquiry results"
+              >
+                <div className={css.listToolbar}>
+                  <div className={css.viewControl}>
+                    <div
+                      className={css.viewSwitch}
+                      role="group"
+                      aria-label="Display inquiries as"
+                    >
+                      <button
+                        type="button"
+                        aria-label="Table view"
+                        aria-controls="inquiry-results"
+                        aria-pressed={view === "table"}
+                        onClick={() => setView("table")}
+                      >
+                        <ClipboardList size={16} aria-hidden="true" />
+                        <span>Table</span>
+                      </button>
+                      <button
+                        type="button"
+                          aria-label="Card view"
+                        aria-controls="inquiry-results"
+                          aria-pressed={view === "cards"}
+                          onClick={() => setView("cards")}
+                          title="Show inquiries as cards"
+                      >
+                        <LayoutDashboard size={16} aria-hidden="true" />
+                        <span>Card</span>
+                      </button>
+                    </div>
+                  </div>
                   {selected.length > 0 && m.permissions.archive && (
-                    <button onClick={() => setBulk(true)}>
+                    <button
+                      type="button"
+                      className={css.selectionAction}
+                      onClick={() => setBulk(true)}
+                    >
                       {filters.archived === "true" ? "Restore" : "Archive"}{" "}
                       {selected.length} selected
                     </button>
                   )}
+                  {exportControl}
                 </div>
-              ) : (
-                <span />
-              )}
-              {m.permissions.export && (
-                <details className={css.exportMenu}>
-                  <summary className={css.button}>
-                    <Download size={16} aria-hidden="true" /> Export
-                  </summary>
-                  <div className={css.exportOptions}>
-                    {["csv", "xlsx", "pdf"].map((format) => (
-                      <a
-                        key={format}
-                        href={`/api/inquiries/export?${q}&format=${format}${section === "reports" ? "&summary=true" : ""}`}
-                      >
-                        {format.toUpperCase()}
-                      </a>
-                    ))}
-                  </div>
-                </details>
-              )}
-            </div>
-            {section === "list" ? (
-              <section className={css.panel}>
                 <InquiryList
                   data={data.data as Collection}
                   meta={m}
@@ -639,6 +674,7 @@ function Content({ section }: { section: InquirySection }) {
                   total={(data.data as { total: number }).total}
                   page={page}
                   onPage={setPage}
+                  exportControl={exportControl}
                 />
               </section>
             ) : (
@@ -647,6 +683,7 @@ function Content({ section }: { section: InquirySection }) {
                 report={section === "reports"}
                 search={q}
                 meta={m}
+                exportControl={exportControl}
               />
             )}
           </>

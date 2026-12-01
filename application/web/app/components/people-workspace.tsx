@@ -117,6 +117,7 @@ import {
   type OwnProfileLink,
 } from "../lib/own-profile-link";
 import { notifyError, notifySuccess } from "../lib/notifications";
+import { replaceWorkspaceSearchParams } from "../lib/replace-workspace-search-params";
 import {
   CARD_TABLE_VIEWS,
   useRememberedView,
@@ -309,18 +310,6 @@ export default function PeopleWorkspace({
           <PageHeading>{copy.title}</PageHeading>
           <p className={styles.description}>{copy.description}</p>
         </div>
-        <span className={styles.previewBadge}>
-          <span aria-hidden="true" />{" "}
-          {mode === "me"
-            ? "Employee self-service"
-            : mode === "users"
-              ? "Account administration"
-              : isEmployeeWorkspace
-                ? "Employee records"
-                : liveDataMode
-                  ? "Live data"
-                  : "Preview data"}
-        </span>
       </PageHeader>
 
       {!liveDataMode && (
@@ -712,8 +701,7 @@ function EmployeeDirectoryContent() {
               </fieldset>
               <fieldset className={styles.formSection}>
                 <legend>Work assignment</legend>
-                <EmployeeWorkBranches primaryBranchId={employeeBranchId} />
-                <div className={styles.formSectionFields}>
+                <div className={`${styles.formSectionFields} ${styles.createEmployeePrimaryBranch}`}>
                   <label>
                     <span className={styles.fieldLabel}>
                       Primary branch <RequiredMark />
@@ -760,6 +748,9 @@ function EmployeeDirectoryContent() {
                         <small>No active branches are available.</small>
                       )}
                   </label>
+                </div>
+                <EmployeeWorkBranches primaryBranchId={employeeBranchId} />
+                <div className={styles.formSectionFields}>
                   <label>
                     <span className={styles.fieldLabel}>
                       Department <RequiredMark />
@@ -1113,12 +1104,29 @@ function EmployeeProfileContent({
   const [isEditingEmergencyContact, setIsEditingEmergencyContact] =
     useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [activeProfileSection, setActiveProfileSection] =
-    useState<EmployeeProfileSectionId>(() =>
-      searchParams.get("section") === "documents"
-        ? "documents"
-        : "work-information",
-    );
+  const requestedProfileSection = searchParams.get("section");
+  const employeeProfileSections: EmployeeProfileSectionId[] =
+    role === "IT_ADMIN"
+      ? ["work-information"]
+      : [
+          "work-information",
+          "work-schedule",
+          "incident-history",
+          "assignment-history",
+          "emergency-contact",
+          "documents",
+        ];
+  const activeProfileSection = employeeProfileSections.includes(
+    requestedProfileSection as EmployeeProfileSectionId,
+  )
+    ? (requestedProfileSection as EmployeeProfileSectionId)
+    : "work-information";
+  function selectEmployeeProfileSection(id: EmployeeProfileSectionId) {
+    if (!employeeProfileSections.includes(id)) return;
+    replaceWorkspaceSearchParams({
+      section: id === "work-information" ? null : id,
+    });
+  }
   const employeeQuery = useQuery({
     queryKey: ["employee", employeeId],
     queryFn: async () => {
@@ -1429,7 +1437,7 @@ function EmployeeProfileContent({
             ...employeeFileSectionMeta[section.id],
           }))}
           onSelect={(id) =>
-            setActiveProfileSection(id as EmployeeProfileSectionId)
+            selectEmployeeProfileSection(id as EmployeeProfileSectionId)
           }
         />
         <div
@@ -1655,8 +1663,8 @@ function EmployeeProfileContent({
             </fieldset>
             <fieldset className={styles.formSection}>
               <legend>Work assignment</legend>
-              <EmployeeWorkBranches primaryBranchId={employee.branchId ?? ""} initialBranchIds={employee.workBranchIds} initialAll={employee.allWorkBranches} />
               <p>Primary branch: {employee.branch}. Department and attendance schedule use this branch.</p>
+              <EmployeeWorkBranches primaryBranchId={employee.branchId ?? ""} initialBranchIds={employee.workBranchIds} initialAll={employee.allWorkBranches} />
               <div className={styles.formSectionFields}>
                 <EmployeeEmploymentFields
                   initialType={employee.employmentType}
@@ -2561,9 +2569,15 @@ function UserAccessContent({
     CARD_TABLE_VIEWS,
   );
   const [tablePage, setTablePage] = useState(1);
-  const [accountView, setAccountView] = useState<"CURRENT" | "ARCHIVED">(
-    "CURRENT",
+  const [accountView, setAccountViewState] = useState<"CURRENT" | "ARCHIVED">(
+    () => (searchParams.get("accounts") === "archived" ? "ARCHIVED" : "CURRENT"),
   );
+  function setAccountView(nextView: "CURRENT" | "ARCHIVED") {
+    setAccountViewState(nextView);
+    replaceWorkspaceSearchParams({
+      accounts: nextView === "ARCHIVED" ? "archived" : null,
+    });
+  }
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [createRole, setCreateRole] = useState("EMPLOYEE");

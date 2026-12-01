@@ -15,6 +15,7 @@ import { ReservationsManagement1793404800000 } from '../../database/migrations/1
 import { ReservationBookingHours1793750400000 } from '../../database/migrations/1793750400000-ReservationBookingHours.js';
 import { PublicClientBooking1794960000000 } from '../../database/migrations/1794960000000-PublicClientBooking.js';
 import { ManualReservationPayments1795046400000 } from '../../database/migrations/1795046400000-ManualReservationPayments.js';
+import { CompanyFoundation1795996800000 } from '../../database/migrations/1795996800000-CompanyFoundation.js';
 import { ReservationManagementService } from './reservation-management.service.js';
 import { PublicBookingService } from './public-booking.service.js';
 import { ManualPaymentService } from './manual-payment.service.js';
@@ -112,7 +113,7 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
         ...config,
         extra: { options: `-c search_path=${schema},public`, max: 8 },
       }).initialize();
-      await db.query(`CREATE TABLE branches(id varchar(100) PRIMARY KEY,name text,is_active boolean DEFAULT true,manager_user_id varchar(100));
+      await db.query(`CREATE TABLE branches(id varchar(100) PRIMARY KEY,name text,is_active boolean DEFAULT true,status text DEFAULT 'ACTIVE',manager_user_id varchar(100));
       CREATE TABLE users(id varchar(100) PRIMARY KEY,name text,email text,role text,branch_id varchar(100),status text DEFAULT 'ACTIVE');
       CREATE TABLE user_module_permissions(user_id varchar(100),permission_key text,effect text);
       CREATE TABLE user_branch_access(user_id varchar(100),mode text,branch_ids text[]);
@@ -132,6 +133,8 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
         await new PublicClientBooking1794960000000().up(runner);
         await new ManualReservationPayments1795046400000().up(runner);
         await new ManualReservationRefunds1795046401000().up(runner);
+        await new CompanyFoundation1795996800000().up(runner);
+        await runner.query("UPDATE branches SET company_id='00000000-0000-4000-8000-100000000001' WHERE id IN ('a','b')");
       } finally {
         await runner.release();
       }
@@ -202,6 +205,26 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
       await expect(
         reservations.transition(manager, id, 'approve'),
       ).rejects.toMatchObject({ status: 409 });
+    });
+    it('accepts existing payment proof during wind down but blocks it in read only', async () => {
+      const first = await create();
+      const next = await bookings.create(booking({
+        startAt: start.replace('T09:00:00', 'T11:00:00'),
+        endAt: end.replace('T10:00:00', 'T12:00:00'),
+      }));
+      const second = { reference: String(next.reference), token: String(next.paymentToken) };
+      const companyId = '00000000-0000-4000-8000-100000000001';
+      try {
+        await db.query(`INSERT INTO company_modules(company_id,module_key,state) VALUES($1,'operations.reservations','WIND_DOWN')
+          ON CONFLICT(company_id,module_key) DO UPDATE SET state='WIND_DOWN'`, [companyId]);
+        expect(await payments.publicAccounts('a')).toHaveLength(0);
+        expect((await payments.payment(first.reference, first.token)).accounts).toHaveLength(1);
+        await payments.submit(first.reference, first.token, proof());
+        await db.query(`UPDATE company_modules SET state='READ_ONLY' WHERE company_id=$1 AND module_key='operations.reservations'`, [companyId]);
+        await expect(payments.submit(second.reference, second.token, proof())).rejects.toMatchObject({ status: 409 });
+      } finally {
+        await db.query(`DELETE FROM company_modules WHERE company_id=$1 AND module_key='operations.reservations'`, [companyId]);
+      }
     });
     it('stores private proof and confirms only after independent verification, including concurrent retries', async () => {
       const r = await create(),

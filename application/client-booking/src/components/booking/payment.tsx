@@ -43,12 +43,12 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 function ReservationSummary({ info }: { info: PaymentInfo }) {
   return (
     <section className="panel">
-      <h2>Your reservation</h2>
+      <h2>Your booking</h2>
       <dl className="review-details">
         {[
           ["Reference", info.reference],
-          ["Customer", info.customerName],
-          ["Branch", info.branchName],
+          ["Name", info.customerName],
+          ["Location", info.branchName],
           ["Space", info.spaceName],
           ["Date", dateLabel(info.startAt)],
           [
@@ -56,7 +56,7 @@ function ReservationSummary({ info }: { info: PaymentInfo }) {
             `${time(info.startAt)} – ${time(info.endAt)} (Philippine Time)`,
           ],
           ["Duration", `${duration(info.startAt, info.endAt)} hours`],
-          ["Reservation status", info.reservationStatus.replaceAll("_", " ")],
+          ["Booking status", info.reservationStatus.replaceAll("_", " ")],
           ["Payment status", info.paymentStatus.replaceAll("_", " ")],
         ].map(([label, value]) => (
           <div key={label}>
@@ -334,10 +334,9 @@ export function PaymentWorkspace() {
       <Steps current={3} />
       <div className="page-heading">
         <p className="eyebrow">OFFICIAL MSPACES PAYMENTS</p>
-        <h1>Payment & verification</h1>
+        <h1>Payment verification</h1>
         <p>
-          Pay by Bank Transfer or GCash. Staff independently verifies every
-          payment.
+          Pay by bank transfer or GCash. Our team verifies every payment.
         </p>
       </div>
       {!access && !loading && (
@@ -396,7 +395,7 @@ export function PaymentWorkspace() {
               </h2>
               {info.holdUntil && (
                 <p className="payment-deadline">
-                  {awaiting ? "Staff review hold ends" : "Payment deadline"}:{" "}
+                  {awaiting ? "Payment review period ends" : "Payment deadline"}:{" "}
                   <strong>
                     {dateLabel(
                       awaiting
@@ -415,13 +414,13 @@ export function PaymentWorkspace() {
               )}
               {info.expired ? (
                 <p className="notice">
-                  The hold has expired. Do not send further payment. Contact the
-                  branch to reconcile any payment already sent; staff must
-                  arrange and confirm any refund independently.
+                  The hold has expired. Do not send further payment. Contact
+                  the location team to reconcile any payment already sent;
+                  our team must arrange and confirm any refund independently.
                 </p>
               ) : awaiting ? (
                 <p className="notice">
-                  Thank you! Your payment details have been submitted. Our staff
+                  Thank you! Your payment details have been submitted. Our team
                   will verify the transaction using our official bank or GCash
                   records. You will receive a notification once verification is
                   complete.
@@ -434,8 +433,8 @@ export function PaymentWorkspace() {
                     shown below.
                   </p>
                   <p>
-                    Your reservation will only be confirmed after our staff
-                    verifies that payment was received.
+                    Your booking will only be confirmed after our team verifies
+                    that payment was received.
                   </p>
                   <p>
                     <strong>
@@ -446,7 +445,7 @@ export function PaymentWorkspace() {
                   {!info.accounts.length ? (
                     <p className="notice">
                       No active receiving account is available. Contact the
-                      branch before sending money.
+                      location team before sending money.
                     </p>
                   ) : (
                     <>

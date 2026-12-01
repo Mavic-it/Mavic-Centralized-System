@@ -45,6 +45,8 @@ describe("DTR arrangement remarks", () => {
     );
     expect(html).toContain("Remarks / where");
     expect(html).toContain("<td>OB: Client office</td>");
+    expect(html).toContain("Official Business");
+    expect(html).toContain('aria-label="Attendance record review for Test Employee');
     expect(html).toContain("Change day / remarks");
     expect(html).toContain('colSpan="5"');
     expect(html).toContain("0 days need review");

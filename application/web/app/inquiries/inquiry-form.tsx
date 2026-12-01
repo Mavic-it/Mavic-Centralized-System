@@ -2,8 +2,24 @@
 import { FormLayout } from "@/app/components/ui/form-layout";
 import { useState, type FormEvent } from "react";
 import { Modal } from "../components/ui/modal";
-import { inquiryApi, type Detail, type Inquiry, type Metadata } from "./types";
+import {
+  InquiryApiError,
+  inquiryApi,
+  type Detail,
+  type Inquiry,
+  type Metadata,
+} from "./types";
 import css from "./workspace.module.css";
+
+export function inquiryFormSaveErrorMessage(cause: unknown): string {
+  if (cause instanceof InquiryApiError && cause.status === 401) {
+    return "Your session has expired. Sign in again, then retry; your entries are still here.";
+  }
+  if (cause instanceof InquiryApiError && cause.status >= 500) {
+    return "We couldn't save this inquiry right now. Your entries are still here. Please try again shortly.";
+  }
+  return cause instanceof Error ? cause.message : "Unable to save inquiry.";
+}
 
 export function InquiryForm({
   meta,
@@ -47,6 +63,11 @@ export function InquiryForm({
             ...(record?.serviceIds ?? []),
           ].includes(l.id)),
     );
+  const assignedStaffId = record?.assignedStaffId ?? meta.userId;
+  const assignedStaffName =
+    record?.assignedStaffName ??
+    meta.staff.find((staff) => staff.id === assignedStaffId)?.name ??
+    (record ? "Current owner" : "You");
   const [nextAction, setNextAction] = useState(record?.nextAction ?? "");
   const required = (
     <span className={css.required} aria-hidden="true">
@@ -103,7 +124,7 @@ export function InquiryForm({
       );
       onSaved(d.record.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save inquiry.");
+      setError(inquiryFormSaveErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -122,7 +143,14 @@ export function InquiryForm({
       busy={busy}
       presentation="drawer"
     >
-      <FormLayout frame="flush" className={css.inquiryForm} onSubmit={submit}>
+      <FormLayout
+        frame="flush"
+        className={css.inquiryForm}
+        onSubmit={submit}
+        onChange={() => {
+          if (error) setError("");
+        }}
+      >
         <div className={css.formHeader}>
           <div>
             <h2 id="inquiry-form-title">
@@ -482,29 +510,53 @@ export function InquiryForm({
           <fieldset className={css.formSection} disabled={busy}>
             <legend>Ownership and follow-up</legend>
             <p className={css.sectionHint}>
-              Assign an owner and make the next contact easy to track.
+              {meta.permissions.assign
+                ? "Choose an owner and make the next contact easy to track."
+                : "Set the next contact details for this inquiry."}
             </p>
             <div className={css.formFields}>
               <label>
-                <span className={css.labelText}>Assigned staff {required}</span>
-                <select
-                  required
-                  name="assignedStaffId"
-                  defaultValue={record?.assignedStaffId ?? meta.userId}
-                >
-                  {meta.staff
-                    .filter(
-                      (s) =>
-                        (!s.branchId || s.branchId === branch) &&
-                        (meta.permissions.assign ||
-                          s.id === (record?.assignedStaffId ?? meta.userId)),
-                    )
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                </select>
+                <span className={css.labelText}>
+                  Assigned staff {meta.permissions.assign ? required : null}
+                </span>
+                {meta.permissions.assign ? (
+                  <select
+                    required
+                    name="assignedStaffId"
+                    defaultValue={assignedStaffId}
+                  >
+                    {meta.staff
+                      .filter(
+                        (staff) =>
+                          !staff.branchId || staff.branchId === branch,
+                      )
+                      .map((staff) => (
+                        <option key={staff.id} value={staff.id}>
+                          {staff.name}
+                        </option>
+                      ))}
+                  </select>
+                ) : (
+                  <>
+                    <input
+                      type="hidden"
+                      name="assignedStaffId"
+                      value={assignedStaffId}
+                    />
+                    <input
+                      className={css.ownerValue}
+                      type="text"
+                      value={assignedStaffName}
+                      readOnly
+                      aria-describedby="inquiry-owner-help"
+                    />
+                    <span id="inquiry-owner-help" className={css.ownerHint}>
+                      {record
+                        ? "Only HR, branch managers, and administrators can change the owner."
+                        : "New inquiries are assigned to you automatically."}
+                    </span>
+                  </>
+                )}
               </label>
               {!record && (
                 <label>

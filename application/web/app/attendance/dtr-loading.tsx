@@ -46,7 +46,7 @@ export function DtrLoading({
           </div>
           <div className={styles.card} aria-hidden="true">
             <span className={styles.skeletonLine} />
-            {kind === "summary" ? <LoadingTable label="Loading employee DTR totals" headers={["Employee", "Days", "Potential OT", "Approved OT", "Late", "Undertime", "Absent days", "Excluded days"]} className={styles.table} wrapClassName={styles.scroll} /> : <DtrOutputTable rows={[]} loading onReview={canManage ? () => undefined : undefined} />}
+            {kind === "summary" ? <LoadingTable label="Loading employee attendance totals" headers={["Employee", "Days", "Potential OT", "Approved OT", "Late", "Undertime", "Absent days", "Excluded days"]} className={styles.table} wrapClassName={styles.scroll} /> : <DtrOutputTable rows={[]} loading onReview={canManage ? () => undefined : undefined} />}
 
           </div>
         </>

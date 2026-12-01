@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -9,6 +9,7 @@ import {
 } from "./balances";
 import { currentYear } from "./api";
 import type { Balance, Context } from "./types";
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 const row = (overrides: Partial<Balance> = {}): Balance => ({
   employeeId: "one",
   employeeName: "Alex Employee",

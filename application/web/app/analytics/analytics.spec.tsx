@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AnalyticsPanel, TodayReservations } from './panel';
 import { AnalyticsLoading } from './loading';
 import { AnalyticsFilters } from './filters';
+import { HrReport } from './hr-report';
 import { datePreset, dataSchema, getAnalytics, queryString, type Panel, type Filters } from './contracts';
 
 const panel: Panel = { id: 'workforce', title: 'Workforce', description: 'Current primary branch records', snapshot: true, state: 'ready', metrics: [{ label: 'Employees', value: 73, definition: 'Distinct employee records' }], rows: [{ period: 'Current', branchId: 'a', branch: 'Branch A', status: 'ACTIVE', count: 73, amount: 0, attention: 0 }], people: [{ id: 'e', name: 'Test Person', position: 'Engineer', department: 'IT', branch: 'Branch A' }] };
@@ -12,6 +13,18 @@ describe('analytics presentation and contracts', () => {
   it('renders server metrics and keeps unauthorized person links absent', () => {
     const html = renderToStaticMarkup(<AnalyticsPanel panel={panel} multipleBranches={false} retry={() => {}} />);
     expect(html).toContain('73'); expect(html).toContain('Test Person'); expect(html).not.toContain('/employees/e'); expect(html).not.toContain('Sample data');
+  });
+  it('keeps HR reports to one selected module and one chart', () => {
+    const workforce = { ...panel, breakdown: { title: 'Employees by department', values: [{ label: 'IT', value: 73 }] } };
+    const leave: Panel = { ...panel, id: 'leave', title: 'Leave', rows: [{ ...panel.rows[0], status: 'APPROVED', count: 2 }] };
+    const html = renderToStaticMarkup(<HrReport panels={[workforce, leave]} filters={filters} selectedId="workforce" onSelect={() => {}} onFocus={() => {}} onShowAll={() => {}} retry={() => {}} />);
+    expect(html).toContain('Explore HR reports');
+    expect(html).toContain('Employees by department');
+    expect(html).toContain('Status mix');
+    expect(html).toContain('View report data');
+    expect(html).not.toContain('All records have this status');
+    expect(html).not.toContain('<h3>Leave</h3>');
+    expect(html).not.toContain('<table');
   });
   it('distinguishes empty, unavailable and loading states', () => {
     expect(renderToStaticMarkup(<AnalyticsPanel panel={{ ...panel, rows: [] }} multipleBranches={false} retry={() => {}} />)).toContain('No records match');

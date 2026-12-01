@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, X } from 'lucide-react';
@@ -8,6 +9,7 @@ import { AnalyticsTable } from './panel';
 import { chartNames, chartOptions, OverviewChart, statusTotals } from './overview-charts';
 import { humanize, number, type AnalyticsContext, type Filters, type Panel } from './contracts';
 import css from './analytics.module.css';
+import { replaceWorkspaceSearchParams } from '../lib/replace-workspace-search-params';
 
 const groups = [
   { id: 'operations', label: 'Operations', modules: ['reservations', 'spaces', 'branches'] },
@@ -18,7 +20,9 @@ const groups = [
 const headlineOrder = ['reservations', 'spaces', 'workforce', 'inventory', 'tasks', 'attendance'];
 
 export function OverviewReport({ panels, context, filters, onChange, retry }: { panels: Panel[]; context: AnalyticsContext; filters: Filters; onChange: (next: Filters) => void; retry: () => void }) {
-  const [selectedId, setSelectedId] = useState('reservations');
+  const searchParams = useSearchParams();
+  const requestedPanel = searchParams.get('panel');
+  const selectedId = panels.some(panel => panel.id === requestedPanel) ? requestedPanel! : 'reservations';
   const activeId = filters.category !== 'all' ? filters.category : selectedId;
   const selected = panels.find(panel => panel.id === activeId) ?? panels[0];
   const available = groups.map(group => ({ ...group, categories: context.categories.filter(category => (group.modules as readonly string[]).includes(category.id)) })).filter(group => group.categories.length);
@@ -31,7 +35,7 @@ export function OverviewReport({ panels, context, filters, onChange, retry }: { 
     .filter(item => item.count > 0);
   const select = (id: string) => {
     if (filters.category !== 'all') onChange({ ...filters, category: id, status: '', reservationPage: 1 });
-    else setSelectedId(id);
+    else replaceWorkspaceSearchParams({ panel: id === 'reservations' ? null : id });
   };
   if (!selected) return <p className={css.empty}>No reporting modules are available with your current permissions.</p>;
   return <>
@@ -49,10 +53,14 @@ export function OverviewReport({ panels, context, filters, onChange, retry }: { 
   </>;
 }
 
-function OverviewModule({ panel, filters, retry, highlighted }: { panel: Panel; filters: Filters; retry: () => void; highlighted: boolean }) {
+export function OverviewModule({ panel, filters, retry, highlighted, singleChart = false }: { panel: Panel; filters: Filters; retry: () => void; highlighted: boolean; singleChart?: boolean }) {
   const [statusChoice, setStatusChoice] = useState('');
+  const [chartChoice, setChartChoice] = useState<string>('');
   const [detailsOpen, setDetailsOpen] = useState(false);
   const options = chartOptions(panel);
+  const preferredChart = options.includes('breakdown') ? 'breakdown' : options.includes('trend') ? 'trend' : options.includes('status') ? 'status' : options[0];
+  const activeChart = options.find(option => option === chartChoice) ?? preferredChart;
+  const visibleCharts = singleChart ? options.filter(option => option === activeChart) : options;
   const selectedStatus = statusTotals(panel.rows).some(status => status.key === statusChoice) ? statusChoice : '';
   const tablePanel = selectedStatus ? { ...panel, rows: panel.rows.filter(row => row.status === selectedStatus) } : panel;
   const inlineMetrics = panel.metrics.filter(metric => panel.id === 'workforce' || metric.label !== panel.attentionLabel).slice(highlighted ? 1 : 0, highlighted ? 3 : 2);
@@ -63,8 +71,9 @@ function OverviewModule({ panel, filters, retry, highlighted }: { panel: Panel; 
       {options.length > 0 ? <details open className={css.chartDisclosure}>
         <summary><span>{options.length > 1 ? 'Change chart' : 'View chart'}</span><small>{options.length} {options.length === 1 ? 'graph' : 'graphs'} available{selectedStatus ? ` · ${humanize(selectedStatus)} only` : ''}</small></summary>
         <div className={css.chartContent}>
+          {singleChart && options.length > 1 && <div className={css.chartTabs} role="group" aria-label={`${panel.title} chart type`}>{options.map(option => <button key={option} type="button" aria-pressed={activeChart === option} onClick={() => setChartChoice(option)}>{chartNames[option]}</button>)}</div>}
           {selectedStatus && <button className={css.clearChartFilter} type="button" onClick={() => setStatusChoice('')}>Clear {humanize(selectedStatus)} filter</button>}
-          <div className={css.chartGrid}>{options.map(option => <div key={option} className={`${css.chartCard} ${option === 'trend' || option === 'stacked' || option === 'status' ? css.chartCardWide : ''}`}>
+          <div className={css.chartGrid}>{visibleCharts.map(option => <div key={option} className={`${css.chartCard} ${singleChart || option === 'trend' || option === 'stacked' || option === 'status' ? css.chartCardWide : ''}`}>
             {(option === 'status' || option === 'stacked') && <h4>{chartNames[option]}</h4>}
             <OverviewChart panel={panel} view={option} selectedStatus={selectedStatus} onStatus={setStatusChoice} range={filters} />
           </div>)}</div>

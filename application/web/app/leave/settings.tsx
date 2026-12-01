@@ -35,6 +35,7 @@ export function Settings({
   types: LeaveType[];
 }) {
   const [search, setSearch] = useState(""),
+    [branchFilter, setBranchFilter] = useState(""),
     [tableSort, setTableSort] = useState("name"),
     [editing, setEditing] = useState<LeaveType | null>(null),
     [assignment, setAssignment] = useState(false),
@@ -60,6 +61,7 @@ export function Settings({
   }
   const visible = types
     .filter((t) =>
+      (!branchFilter || !t.policy.branchId || t.policy.branchId === branchFilter) &&
       `${t.code} ${t.name} ${t.policy.eligibility} ${t.active ? "active" : "inactive"}`
         .toLocaleLowerCase()
         .includes(search.trim().toLocaleLowerCase()),
@@ -121,6 +123,19 @@ export function Settings({
           count={visible.length}
           label="leave types"
         />
+        {context.branches.length > 1 && (
+          <div className={css.filters} role="group" aria-label="Filter leave policies">
+            <label>
+              Branch
+              <select value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}>
+                <option value="">All authorized branches</option>
+                {context.branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>{branch.name}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
         {!visible.length ? (
           <Empty>No matching leave types.</Empty>
         ) : (
@@ -207,8 +222,8 @@ export function Settings({
           <div>
             <h2>Eligibility assignments</h2>
             <p className={css.muted}>
-              Explicitly confirm assigned policies and SIL
-              eligibility/equivalent benefits.
+              Explicitly confirm eligibility for Service Incentive Leave (SIL)
+              and equivalent benefits.
             </p>
           </div>
           <Button variant="outline" onClick={() => setAssignment(true)}>
@@ -562,7 +577,8 @@ function TypeEditor({
           </div>
           <p className={css.notice}>
             One approval step · Authorized management self-approval is recorded
-            in history · No carryover. SIL requires an explicit HR assignment
+            in history · No carryover. Service Incentive Leave (SIL) requires
+            an explicit HR assignment
             confirming eligibility and equivalent benefits. Archive a used type
             by deactivating it.
           </p>
@@ -692,8 +708,9 @@ function Eligibility({
                 disabled={action.isPending}
               />
               <FieldLabel required={eligible}>
-                HR verified SIL eligibility and equivalent benefits; this
-                assignment does not duplicate equivalent leave.
+                HR has verified Service Incentive Leave (SIL) eligibility and
+                equivalent benefits; this assignment does not duplicate
+                equivalent leave.
               </FieldLabel>
             </label>
           )}

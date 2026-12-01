@@ -67,7 +67,7 @@ describe('automatic database branch scope', () => {
     expect(all.scope).toBe('BRANCH');
   });
 
-  it('ignores a legacy manually narrowed cookie and uses the database assignment', async () => {
+  it('uses the complete database assignment for an old selected-branch session', async () => {
     const { auth, user, first, second, sessions } = await setup();
     const token = (await sessions.createSession({ sub: user.id, email: user.email, role: user.role,
       branchId: first.id, branchIds: [first.id], allBranches: false, scope: 'BRANCH',
@@ -85,12 +85,12 @@ describe('automatic database branch scope', () => {
     expect((await auth.validateWorkspaceSession(token)).valid).toBe(false);
   });
 
-  it('legacy switch requests cannot narrow database access and still reject unauthorized branches', async () => {
+  it('restores full assigned scope after a legacy workspace selection and rejects unauthorized branches', async () => {
     const { auth, first, second, other, login } = await setup();
     const original = await login();
     const rotated = await auth.switchBranch(original, second.id);
     expect((await auth.validateSession(original)).valid).toBe(false);
-    expect((await auth.validateWorkspaceSession(rotated)).payload).toMatchObject({ branchId: first.id, branchIds: [first.id, second.id], allBranches: true });
+    expect((await auth.validateWorkspaceSession(rotated)).payload).toMatchObject({ branchId: second.id, branchIds: [first.id, second.id], allBranches: true });
     await expect(auth.switchBranch(rotated, other.id)).rejects.toThrow(ForbiddenException);
     await expect(auth.switchBranchSelection(rotated, { branchIds: [] })).rejects.toThrow(ForbiddenException);
     await expect(auth.switchBranchSelection(rotated, { branchIds: [first.id, first.id] })).rejects.toThrow(ForbiddenException);
@@ -163,5 +163,11 @@ describe('automatic database branch scope', () => {
     await expect(auth.switchBranchSelection(token, { branchIds: [first.id, second.id] })).rejects.toThrow(ForbiddenException);
     user.branchId = second.id;
     expect((await auth.validateWorkspaceSession(token)).valid).toBe(false);
+  });
+
+  it.each(['EMPLOYEE', 'STAFF'])('does not issue a session without company membership for %s', async role => {
+    const { branches, login } = await setup(role);
+    branches.limitToCompanyMembership = async () => [];
+    await expect(login()).rejects.toThrow('No active assigned branch is available.');
   });
 });

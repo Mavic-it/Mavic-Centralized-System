@@ -1,5 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { parseAttendanceSchedule } from "./attendance-schedule";
+import {
+  createAttendanceScheduleForm,
+  parseAttendanceSchedule,
+} from "./attendance-schedule";
+
+describe("createAttendanceScheduleForm", () => {
+  it("uses the weekday 8-to-5 defaults for an unscheduled branch", () => {
+    expect(createAttendanceScheduleForm(null, "New branch")).toEqual({
+      timeZone: "Asia/Manila",
+      workDays: [1, 2, 3, 4, 5],
+      shiftStart: "08:00",
+      shiftEnd: "17:00",
+      breakMinutes: "0",
+      graceMinutes: "0",
+      defaultLocation: "New branch",
+    });
+  });
+
+  it("keeps an existing branch schedule instead of replacing it with defaults", () => {
+    expect(
+      createAttendanceScheduleForm({
+        branchId: "branch-1",
+        timeZone: "Asia/Manila",
+        workDays: [0, 1, 2, 3, 4, 5],
+        shiftStart: "09:00",
+        shiftEnd: "18:00",
+        breakMinutes: 45,
+        graceMinutes: 10,
+        defaultLocation: "Existing location",
+      }),
+    ).toEqual({
+      timeZone: "Asia/Manila",
+      workDays: [0, 1, 2, 3, 4, 5],
+      shiftStart: "09:00",
+      shiftEnd: "18:00",
+      breakMinutes: "45",
+      graceMinutes: "10",
+      defaultLocation: "Existing location",
+    });
+  });
+});
 
 describe("parseAttendanceSchedule", () => {
   it("treats an empty successful response as an unconfigured schedule", () => {

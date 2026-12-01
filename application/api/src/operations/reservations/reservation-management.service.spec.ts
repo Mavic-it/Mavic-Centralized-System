@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DataSource, EntityManager } from 'typeorm';
 import { ReservationManagementService } from './reservation-management.service.js';
+import { InquiryManagementService } from '../../crm/inquiries/inquiry-management.service.js';
 import type { AuthUserContext } from '../../foundation/auth/auth.context.js';
 
 const manager: AuthUserContext = {
@@ -34,6 +35,22 @@ describe('reservation management trust boundary', () => {
       service.branches({ ...manager, role: 'IT_ADMIN' }),
     ).rejects.toThrow('Reservation access denied');
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('rejects an inquiry link across company boundaries before creating a reservation', async () => {
+    const authorize = vi.spyOn(InquiryManagementService.prototype, 'authorize').mockResolvedValue(undefined);
+    const owned = vi.spyOn(InquiryManagementService.prototype, 'owned').mockResolvedValue({ branchId: 'other-company-branch' } as never);
+    const query = vi.fn(async () => []);
+    const db = { transaction: (run: (m: EntityManager) => Promise<unknown>) =>
+      run({ query } as unknown as EntityManager) } as unknown as DataSource;
+    try {
+      await expect(new ReservationManagementService(db).create(manager, {
+        ...booking, inquiryId: 'inquiry-1', inquiryRequestKey: 'request-1',
+      })).rejects.toThrow('must belong to the same company');
+      expect(query).toHaveBeenCalledWith(expect.stringContaining('destination.company_id=source.company_id'),
+        ['other-company-branch', 'branch-1']);
+      expect(query.mock.calls.some(([sql]) => sql.includes('INSERT INTO reservations'))).toBe(false);
+    } finally { authorize.mockRestore(); owned.mockRestore(); }
   });
 
   it('rejects a concurrent overlapping booking while holding the space lock', async () => {

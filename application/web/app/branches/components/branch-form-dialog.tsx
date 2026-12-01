@@ -17,6 +17,7 @@ import {
 } from "../services/branch-service";
 import { LEGACY_BRANCH_MANAGER } from "../branch-payload";
 import { Field } from "./branch-field";
+import { fetchActiveCompanyOptions } from "../../companies/company-api";
 
 type BranchFormDialogProps = {
   canAssignManager: boolean;
@@ -91,6 +92,10 @@ export function BranchFormDialog({
     queryFn: () => fetchBranchManagerOptions(editing?.id),
     enabled: canViewManagerOptions,
   });
+  const companies = useQuery({
+    queryKey: ["companies", "branch-options"],
+    queryFn: fetchActiveCompanyOptions,
+  });
   const selectedManager = form.watch("managerUserId");
   const legacyManagerName = form.watch("managerName");
   const managerOptions = (managers.data ?? []).filter(
@@ -134,6 +139,20 @@ export function BranchFormDialog({
           <fieldset>
             <legend>Basic information</legend>
             <div className="branch-form-grid">
+              <Field label="Company" required error={form.formState.errors.companyId?.message}>
+                {editing ? (
+                  <>
+                    <input type="hidden" {...form.register("companyId")} />
+                    <output>{editing.companyName ?? "Company assignment pending"}</output>
+                  </>
+                ) : (
+                  <select required disabled={companies.isPending || companies.isError} {...form.register("companyId") }>
+                    <option value="">{companies.isPending ? "Loading companies..." : "Select company"}</option>
+                    {(companies.data ?? []).map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
+                  </select>
+                )}
+                {companies.isError && !editing && <small role="alert">Could not load companies. Try reopening this form.</small>}
+              </Field>
               <Field
                 label="Branch name"
                 required

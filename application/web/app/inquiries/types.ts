@@ -136,6 +136,17 @@ export const label = (value: string) =>
     .replaceAll("_", " ")
     .toLowerCase()
     .replace(/\b\w/g, (c) => c.toUpperCase());
+
+export class InquiryApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "InquiryApiError";
+  }
+}
+
 export async function inquiryApi<T>(
   path: string,
   body?: unknown,
@@ -161,12 +172,13 @@ export async function inquiryApi<T>(
       data && typeof data === "object" && "message" in data
         ? data.message
         : null;
-    throw new Error(
+    throw new InquiryApiError(
       Array.isArray(message)
         ? message.join(". ")
         : typeof message === "string"
           ? message
           : "Inquiry service is unavailable.",
+      response.status,
     );
   }
   return validateInquiryResponse(path, data, body !== undefined) as T;

@@ -26,9 +26,9 @@ export function InquiryReminderPolicy({ meta }: { meta: Metadata }) {
   });
   if (!branch) return <p>No authorized active branches are available.</p>;
   return (
-    <section>
+    <section className={css.reminderSection}>
       <h2>Follow-up reminders</h2>
-      <label>
+      <label className={css.reminderBranch}>
         Handling branch
         <select
           value={branch}
@@ -57,6 +57,7 @@ export function InquiryReminderPolicy({ meta }: { meta: Metadata }) {
       ) : (
         <FormLayout
           key={`${branch}-${policy.dataUpdatedAt}`}
+          className={css.reminderForm}
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
@@ -83,9 +84,15 @@ export function InquiryReminderPolicy({ meta }: { meta: Metadata }) {
             }
           }}
         >
-          <fieldset disabled={busy || !meta.permissions.manageSettings}>
-            <div className={css.fields}>
-              <div className={css.checks}>
+          <fieldset
+            className={css.reminderFieldset}
+            disabled={busy || !meta.permissions.manageSettings}
+          >
+            <div
+              className={`${css.fields} ${css.reminderFields}`}
+              data-form-grid="custom"
+            >
+              <div className={`${css.checks} ${css.reminderChecks}`}>
                 <label>
                   <input
                     type="checkbox"
@@ -126,13 +133,18 @@ export function InquiryReminderPolicy({ meta }: { meta: Metadata }) {
                 />
               </label>
             </div>
-            <p>
+            <p className={css.reminderNote}>
               Reminders use Philippine business dates. Escalations go to the
               branch’s authorized manager. Delivery is deduplicated for each
               schedule version.
             </p>
             {meta.permissions.manageSettings && (
-              <button disabled={busy}>Save reminder policy</button>
+              <button
+                className={css.reminderSubmit}
+                disabled={busy}
+              >
+                Save reminder policy
+              </button>
             )}
           </fieldset>
         </FormLayout>

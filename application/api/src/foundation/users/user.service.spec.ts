@@ -22,7 +22,7 @@ describe('UserService account lifecycle', () => {
     const query = vi.fn(async (sql: string, parameters?: unknown[]) => {
       if (sql.includes('FROM employees')) return [{ name: 'Employee', email: 'employee@example.test', branchId: 'alabang' }];
       if (sql.includes('FROM users WHERE')) return [{ id: 'account-1', role, employeeId: 'employee-1', branchId: 'makati' }];
-      if (sql.includes('FROM branches')) return sql.includes('manager_user_id') ? [] : [{ isActive: true }];
+      if (sql.includes('FROM branches')) return sql.includes('manager_user_id') ? [] : [{ isActive: true, companyId: 'company-1', companyStatus: 'ACTIVE' }];
       if (sql.includes('SELECT EXISTS')) return [{ exists: false }];
       if (sql.includes('INSERT INTO users')) return [{ branchId: parameters?.[5] }];
       if (sql.includes('UPDATE users')) return [{ branchId: parameters?.[3] }];
@@ -34,6 +34,17 @@ describe('UserService account lifecycle', () => {
       .resolves.toMatchObject({ branchId: 'alabang' });
     await expect(service.updateRole('account-1', role, 'employee-1', 'makati'))
       .resolves.toMatchObject({ branchId: 'alabang' });
+  });
+  it('rejects account creation when the linked employee belongs to another company branch', async () => {
+    const query = vi.fn(async (sql: string) => sql.includes('FROM employees')
+      ? [{ name: 'Other employee', email: 'other@example.test', branchId: 'other-branch' }]
+      : []);
+    const service = new UserService({ transaction: async (work: (manager: { query: typeof query }) => Promise<unknown>) =>
+      work({ query }) } as unknown as DataSource);
+    await expect(service.createAccount({ name: 'Other employee', email: 'other@example.test',
+      passwordHash: 'hash', role: 'STAFF', branchId: 'company-branch', employeeId: 'employee-other',
+      allowedBranchIds: ['company-branch'] })).rejects.toThrow('Account company access denied');
+    expect(query.mock.calls.some(([sql]) => sql.includes('INSERT INTO users'))).toBe(false);
   });
   it('loads the linked employee ID with an account', async () => {
     let executedQuery = '';
@@ -324,7 +335,7 @@ describe('UserService account lifecycle', () => {
         return [{ name: 'Sample Employee', email: 'employee@example.test', branchId: 'branch-1' }];
       }
       if (sql.includes('SELECT EXISTS')) return [{ exists: false }];
-      if (sql.includes('FROM branches')) return [{ isActive: true }];
+      if (sql.includes('FROM branches')) return [{ isActive: true, companyId: 'company-1', companyStatus: 'ACTIVE' }];
       return [
         {
           id: 'account-1',

@@ -7,7 +7,8 @@ export type ModulePermission = { key: string; label: string; path: string; paren
 // new accounts and role changes, without per-user seed rows.
 export const ROLE_MODULE_DEFAULTS: Record<string, Partial<Record<RoleName, ModuleAccessLevel>>> = {
   ...Object.fromEntries(['list','create','update','activities','followups'].map(action => [`crm.inquiries.${action}`, { SUPER_ADMIN:'EDIT', HR_ADMIN:'EDIT', BRANCH_MANAGER:'EDIT', STAFF:'EDIT' }])),
-  ...Object.fromEntries(['archive','assign','convert','import','settings'].map(action => [`crm.inquiries.${action}`, { SUPER_ADMIN:'EDIT', BRANCH_MANAGER:'EDIT' }])),
+  ...Object.fromEntries(['archive','convert','import','settings'].map(action => [`crm.inquiries.${action}`, { SUPER_ADMIN:'EDIT', BRANCH_MANAGER:'EDIT' }])),
+  'crm.inquiries.assign': { SUPER_ADMIN:'EDIT', HR_ADMIN:'EDIT', BRANCH_MANAGER:'EDIT' },
   ...Object.fromEntries(['dashboard','reports','export'].map(action => [`crm.inquiries.${action}`, { SUPER_ADMIN:'VIEW', HR_ADMIN:'VIEW', BRANCH_MANAGER:'VIEW', STAFF:'VIEW' }])),
   'crm.inquiries': { SUPER_ADMIN:'EDIT', HR_ADMIN:'EDIT', BRANCH_MANAGER:'EDIT', STAFF:'EDIT' },
   'workspace.overview': { SUPER_ADMIN:'VIEW', IT_ADMIN:'VIEW', HR_ADMIN:'VIEW', BRANCH_MANAGER:'VIEW', STAFF:'VIEW', EMPLOYEE:'VIEW' },
@@ -35,6 +36,8 @@ export const ROLE_MODULE_DEFAULTS: Record<string, Partial<Record<RoleName, Modul
   'system.password-resets': { SUPER_ADMIN:'EDIT', IT_ADMIN:'EDIT' },
   'system.module-access': { SUPER_ADMIN:'EDIT', IT_ADMIN:'EDIT' },
   'system.branches': { SUPER_ADMIN:'EDIT', IT_ADMIN:'VIEW', HR_ADMIN:'VIEW', BRANCH_MANAGER:'VIEW' },
+  'system.companies': { SUPER_ADMIN:'EDIT' },
+  'system.modules': { SUPER_ADMIN:'EDIT' },
   'people.my-profile': { SUPER_ADMIN:'EDIT', IT_ADMIN:'EDIT', HR_ADMIN:'EDIT', BRANCH_MANAGER:'EDIT', STAFF:'EDIT', EMPLOYEE:'EDIT' },
   'people.my-portal': { SUPER_ADMIN:'EDIT', IT_ADMIN:'EDIT', HR_ADMIN:'EDIT', BRANCH_MANAGER:'EDIT', STAFF:'EDIT', EMPLOYEE:'EDIT' },
   'people.my-leave': { SUPER_ADMIN:'EDIT', IT_ADMIN:'EDIT', HR_ADMIN:'EDIT', BRANCH_MANAGER:'EDIT', STAFF:'EDIT', EMPLOYEE:'EDIT' },
@@ -72,6 +75,8 @@ export const MODULE_PERMISSION_REGISTRY: readonly ModulePermission[] = [
   entry('system.password-resets','Password reset requests','/system/password-reset-requests','system.users',true),
   entry('system.module-access','Module access','/system/module-access','system.users',true),
   entry('system.branches','Branches','/branches'),
+  entry('system.companies','Companies','/companies',undefined,true),
+  entry('system.modules','System modules','/system/modules',undefined,true),
   entry('people.my-profile','My profile','/my-profile'),
   entry('people.my-portal','My portal','/me'),
   entry('people.my-leave','Leave','/my-leave'),

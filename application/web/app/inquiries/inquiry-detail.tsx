@@ -1,5 +1,4 @@
 "use client";
-import { FormLayout } from "@/app/components/ui/form-layout";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -66,13 +65,26 @@ export function InquiryDetail({
       onClose={onClose}
       busy={busy}
     >
-      <div className={css.sections}>
-        <div className={css.header}>
-          <h2 id="inquiry-detail-title">{r?.reference ?? "Inquiry details"}</h2>
-          <button onClick={onClose} disabled={busy}>
+      <div className={css.detailShell}>
+        <header className={css.detailHeader}>
+          <div>
+            <p className={css.detailEyebrow}>INQUIRY DETAILS</p>
+            <h2 id="inquiry-detail-title">{r?.reference ?? "Inquiry details"}</h2>
+          </div>
+          <button
+            aria-label="Close inquiry details"
+            onClick={onClose}
+            disabled={busy}
+          >
             Close
           </button>
-        </div>
+        </header>
+        <div
+          className={css.detailBody}
+          role="region"
+          aria-labelledby="inquiry-detail-title"
+          tabIndex={0}
+        >
         {query.isPending ? (
           <LoadingFields
             label="Loading inquiry details"
@@ -85,80 +97,93 @@ export function InquiryDetail({
           </div>
         ) : (
           r && (
-            <>
-              <div>
-                <h2>{r.clientName}</h2>
-                <p>
-                  {r.branchName} · {r.inquiryDate ?? "Date needs review"} ·{" "}
-                  {r.assignedStaffName ?? "Unassigned"}
-                </p>
-                <p>
+            <div className={css.detailContent}>
+              <section className={css.summaryCard} aria-label="Inquiry summary">
+                <div>
+                  <h3>{r.clientName}</h3>
+                  <p className={css.summaryMeta}>
+                    {r.branchName} · {r.inquiryDate ?? "Date needs review"} ·{" "}
+                    {r.assignedStaffName ?? "Unassigned"}
+                  </p>
+                </div>
+                <div className={css.summaryBadges}>
                   <span className={css.badge} data-status={r.status}>
                     {label(r.status)}
-                  </span>{" "}
-                  {r.legacyOutcome &&
-                    `Legacy outcome: ${label(r.legacyOutcome)}`}
-                </p>
-              </div>
-              <div className={css.fields}>
-                <div>
-                  <strong>Services</strong>
-                  <p>
-                    {r.serviceIds
-                      .map(
-                        (id) =>
-                          meta.lookups.find((l) => l.id === id)?.label ?? id,
-                      )
-                      .join(", ") || "Needs review"}
-                  </p>
+                  </span>
+                  {r.legacyOutcome && (
+                    <span className={css.legacyBadge}>
+                      Legacy outcome: {label(r.legacyOutcome)}
+                    </span>
+                  )}
                 </div>
-                <div>
-                  <strong>Preferred branches</strong>
-                  <p>
-                    {r.preferredBranchIds
-                      .map(
-                        (id) =>
-                          meta.branches.find((b) => b.id === id)?.name ?? id,
-                      )
-                      .join(", ")}
-                  </p>
-                </div>
-                <div>
-                  <strong>Client contacts</strong>
-                  <p>
-                    {[
-                      r.client.email,
-                      r.client.phone,
-                      r.client.companyName,
-                      r.client.contactPerson,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "No contact information recorded"}
-                  </p>
-                </div>
-                <div>
-                  <strong>Requirements</strong>
-                  <p>{r.requirements || "None recorded"}</p>
-                </div>
-              </div>
-              <div>
-                <strong>Description</strong>
-                <p>{r.description || "None recorded"}</p>
-                <p>{r.notes}</p>
-              </div>
+              </section>
+              <section className={css.detailSection} aria-labelledby="inquiry-overview-heading">
+                <h3 id="inquiry-overview-heading">Inquiry overview</h3>
+                <dl className={css.detailFacts}>
+                  <div>
+                    <dt>Services</dt>
+                    <dd>
+                      {r.serviceIds
+                        .map(
+                          (serviceId) =>
+                            meta.lookups.find((lookup) => lookup.id === serviceId)
+                              ?.label ?? serviceId,
+                        )
+                        .join(", ") || "Needs review"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Preferred branches</dt>
+                    <dd>
+                      {r.preferredBranchIds
+                        .map(
+                          (branchId) =>
+                            meta.branches.find((branch) => branch.id === branchId)
+                              ?.name ?? branchId,
+                        )
+                        .join(", ") || "None recorded"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Client contacts</dt>
+                    <dd>
+                      {[
+                        r.client.email,
+                        r.client.phone,
+                        r.client.companyName,
+                        r.client.contactPerson,
+                      ].filter(Boolean).join(" · ") || "No contact information recorded"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Requirements</dt>
+                    <dd>{r.requirements || "None recorded"}</dd>
+                  </div>
+                  <div className={css.factFull}>
+                    <dt>Description</dt>
+                    <dd>{r.description || "None recorded"}</dd>
+                  </div>
+                  {r.notes && (
+                    <div className={css.factFull}>
+                      <dt>Notes</dt>
+                      <dd>{r.notes}</dd>
+                    </div>
+                  )}
+                </dl>
+              </section>
               {error && (
                 <div role="alert" className={css.error}>
                   {error}
                 </div>
               )}
-              <div className={css.actions}>
+              <div className={css.detailActions}>
                 {meta.permissions.convert &&
                   !r.archivedAt &&
                   r.serviceIds.some(
                     (id) => meta.lookups.find((l) => l.id === id)?.reservable,
                   ) && (
                     <Link
-                      className={css.button}
+                      className={`${css.button} ${css.primary}`}
                       href={`/reservations/list?inquiryId=${encodeURIComponent(r.id)}`}
                     >
                       Create Reservation from Inquiry
@@ -179,7 +204,7 @@ export function InquiryDetail({
                 )}
               </div>
               {confirmArchive && (
-                <FormLayout
+                <form className={css.detailForm}
                   onSubmit={(e) => {
                     e.preventDefault();
                     const f = new FormData(e.currentTarget);
@@ -190,9 +215,9 @@ export function InquiryDetail({
                     });
                   }}
                 >
-                  <h2>
+                  <h3>
                     {r.archivedAt ? "Restore inquiry" : "Archive inquiry"}
-                  </h2>
+                  </h3>
                   <p>
                     {r.archivedAt
                       ? "The inquiry will return to active lists."
@@ -213,12 +238,12 @@ export function InquiryDetail({
                       Confirm
                     </button>
                   </div>
-                </FormLayout>
+                </form>
               )}
               {meta.permissions.update && !r.archivedAt && (
-                <FormLayout onSubmit={status}>
-                  <h2>Update status</h2>
-                  <div className={css.fields}>
+                <form className={css.detailForm} onSubmit={status}>
+                  <h3>Update status</h3>
+                  <div className={css.detailFields}>
                     <label>
                       Status
                       <select name="status" defaultValue={r.status}>
@@ -256,7 +281,7 @@ export function InquiryDetail({
                     </label>
                   </div>
                   <button disabled={busy}>Save status</button>
-                </FormLayout>
+                </form>
               )}
               {meta.permissions.convert &&
                 !r.archivedAt &&
@@ -273,7 +298,7 @@ export function InquiryDetail({
                     ].includes(l.label)
                   );
                 }) && (
-                  <FormLayout
+                  <form className={css.detailForm}
                     onSubmit={(e) => {
                       e.preventDefault();
                       const f = new FormData(e.currentTarget);
@@ -283,19 +308,22 @@ export function InquiryDetail({
                       });
                     }}
                   >
-                    <h2>Confirm service conversion</h2>
+                    <h3>Confirm service conversion</h3>
                     <label>
                       Confirmation evidence
                       <textarea required name="evidence" maxLength={5000} />
                     </label>
                     <button disabled={busy}>Confirm successful service</button>
-                  </FormLayout>
+                  </form>
                 )}
-              <section>
-                <h2>Follow-ups</h2>
+              <section className={css.detailSection} aria-labelledby="inquiry-followups-heading">
+                <div className={css.sectionHeading}>
+                  <h3 id="inquiry-followups-heading">Follow-ups</h3>
+                  <p>Manage upcoming actions for this inquiry.</p>
+                </div>
                 {!query.data?.tasks.length && <p>No follow-ups scheduled.</p>}
                 {query.data?.tasks.map((t) => (
-                  <div className={css.panel} key={t.id}>
+                  <div className={`${css.panel} ${css.followupItem}`} key={t.id}>
                     <strong>{t.description}</strong>
                     <p>
                       {new Date(t.dueAt).toLocaleString()} · {label(t.status)}
@@ -304,7 +332,7 @@ export function InquiryDetail({
                     {t.status === "OPEN" &&
                       !r.archivedAt &&
                       meta.permissions.manageFollowups && (
-                        <FormLayout
+                        <form className={css.detailForm}
                           onSubmit={(e) => {
                             e.preventDefault();
                             const f = new FormData(e.currentTarget);
@@ -324,14 +352,14 @@ export function InquiryDetail({
                             <option value="CANCELLED">Cancelled</option>
                           </select>
                           <button disabled={busy}>Record result</button>
-                        </FormLayout>
+                        </form>
                       )}
                     {t.status === "OPEN" &&
                       !r.archivedAt &&
                       meta.permissions.manageFollowups && (
-                        <details>
+                        <details className={css.detailDisclosure}>
                           <summary>Reschedule follow-up</summary>
-                          <FormLayout
+                          <form className={css.detailForm}
                             onSubmit={(e) => {
                               e.preventDefault();
                               const f = new FormData(e.currentTarget);
@@ -357,13 +385,13 @@ export function InquiryDetail({
                               <input required name="reason" maxLength={1000} />
                             </label>
                             <button disabled={busy}>Save new schedule</button>
-                          </FormLayout>
+                          </form>
                         </details>
                       )}
                   </div>
                 ))}
                 {meta.permissions.manageFollowups && !r.archivedAt && (
-                  <FormLayout
+                  <form className={css.detailForm}
                     onSubmit={(e) => {
                       e.preventDefault();
                       const f = new FormData(e.currentTarget);
@@ -375,7 +403,7 @@ export function InquiryDetail({
                       });
                     }}
                   >
-                    <div className={css.fields}>
+                    <div className={css.detailFields}>
                       <label>
                         Next action
                         <input name="description" required maxLength={1000} />
@@ -413,11 +441,11 @@ export function InquiryDetail({
                       </label>
                     </div>
                     <button disabled={busy}>Schedule follow-up</button>
-                  </FormLayout>
+                  </form>
                 )}
               </section>
               {meta.permissions.activities && !r.archivedAt && (
-                <FormLayout
+                <form className={css.detailForm}
                   onSubmit={(e) => {
                     e.preventDefault();
                     const f = new FormData(e.currentTarget);
@@ -427,7 +455,7 @@ export function InquiryDetail({
                     });
                   }}
                 >
-                  <h2>Add activity</h2>
+                  <h3>Add activity</h3>
                   <label>
                     Activity type
                     <select name="type">
@@ -453,16 +481,16 @@ export function InquiryDetail({
                     <textarea name="description" required maxLength={5000} />
                   </label>
                   <button disabled={busy}>Record activity</button>
-                </FormLayout>
+                </form>
               )}
               {query.data?.importSource && (
-                <details>
+                <details className={css.detailDisclosure}>
                   <summary>
                     Imported source: {query.data.importSource.worksheet} / row{" "}
                     {query.data.importSource.rowNumber}
                   </summary>
                   <p>
-                    Batch {query.data.importSource.batchId} ? imported{" "}
+                    Batch {query.data.importSource.batchId} · imported{" "}
                     {new Date(
                       query.data.importSource.importedAt,
                     ).toLocaleString()}
@@ -474,7 +502,7 @@ export function InquiryDetail({
                     Historical reservation date:{" "}
                     {query.data.importSource.normalized.reservationDate ??
                       "Unresolved"}{" "}
-                    ? Historical follow-up date:{" "}
+                    · Historical follow-up date:{" "}
                     {query.data.importSource.normalized.followUpDate ??
                       "Unresolved"}
                   </p>
@@ -490,8 +518,8 @@ export function InquiryDetail({
                 </details>
               )}
               {!!query.data?.reservations?.length && (
-                <section>
-                  <h2>Linked reservations</h2>
+                <section className={css.detailSection} aria-labelledby="linked-reservations-heading">
+                  <h3 id="linked-reservations-heading">Linked reservations</h3>
                   {query.data.reservations.map((b) => (
                     <p key={b.id}>
                       <Link
@@ -499,14 +527,14 @@ export function InquiryDetail({
                       >
                         {b.reference}
                       </Link>{" "}
-                      ? {label(b.status)} ?{" "}
+                      · {label(b.status)} ·{" "}
                       {new Date(b.startAt).toLocaleString()}
                     </p>
                   ))}
                 </section>
               )}
-              <section>
-                <h2>Activity timeline</h2>
+              <section className={css.detailSection} aria-labelledby="activity-timeline-heading">
+                <h3 id="activity-timeline-heading">Activity timeline</h3>
                 <ol className={css.timeline}>
                   {query.data?.events.map((ev) => (
                     <li key={ev.id}>
@@ -529,9 +557,10 @@ export function InquiryDetail({
                   ))}
                 </ol>
               </section>
-            </>
+            </div>
           )
         )}
+        </div>
       </div>
     </Modal>
   );

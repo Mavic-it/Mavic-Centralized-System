@@ -262,6 +262,31 @@
   gap: 20px;
   min-width: 0;
 }
+.scope :global(.branch-section-switch) {
+  display: flex;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--ws-border);
+  border-radius: 11px;
+  background: var(--ws-subtle);
+}
+.scope :global(.branch-section-switch button) {
+  min-height: 36px;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ws-muted);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.scope :global(.branch-section-switch button[aria-pressed="true"]) {
+  color: var(--ws-brand);
+  background: var(--ws-surface);
+  box-shadow: var(--ws-shadow);
+}
 .scope :global(.branch-related-card),
 .scope :global(.branch-info-card) {
   background: var(--ws-surface);

@@ -37,7 +37,7 @@ export function EmployeeWorkBranches({
       <legend>Work branches</legend>
       <p>
         Select one or more work locations. The primary branch determines the
-        department and attendance schedule. These same branches are used in User
+        department and attendance schedule and must stay selected. These same branches are used in User
         Access, directory filters and manager branch access. Existing role
         permissions still apply.
       </p>

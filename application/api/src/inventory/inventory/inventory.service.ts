@@ -247,14 +247,23 @@ export class InventoryService {
     return { items, total: Number(countRows[0]?.total ?? 0), page, pageSize };
   }
 
+  async previewSku(name: string): Promise<string> {
+    const normalizedName = name.trim();
+    if (!normalizedName || normalizedName.length > 200) {
+      throw new BadRequestException('Enter an item name to generate its SKU.');
+    }
+    return this.db.transaction(manager => this.nextSku(manager, normalizedName));
+  }
+
   async createItem(input: CreateInventoryItemDto, actorId: string): Promise<InventoryItem> {
-    const name = input.name.trim(), sku = input.sku.trim(), unit = input.unit.trim();
-    if (!name || !sku || !unit) throw new BadRequestException('Name, SKU, and unit are required.');
+    const name = input.name.trim(), unit = input.unit.trim();
+    if (!name || !unit) throw new BadRequestException('Name and unit are required.');
     try {
       return await this.db.transaction(async manager => {
         await this.assertActiveBranch(manager, input.branchId);
         const category = await manager.query<{ id: string }[]>(`SELECT id FROM inventory_categories WHERE id=$1 AND is_active=true FOR UPDATE`, [input.categoryId]);
         if (!category[0]) throw new NotFoundException('Inventory category not found.');
+        const sku = await this.nextSku(manager, name);
         const id = randomUUID();
         await manager.query(`
           INSERT INTO inventory_catalog_items(
@@ -538,6 +547,35 @@ export class InventoryService {
     `,[id,branchIds ?? null]);
     if (!item) throw new NotFoundException('Inventory item not found.');
     return item;
+  }
+
+  private async nextSku(manager: EntityManager, name: string): Promise<string> {
+    const base = name
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80)
+      .replace(/-+$/g, '') || 'ITEM';
+
+    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1)::bigint)', [`inventory-sku:${base}`]);
+    const existing = await manager.query<{ sku: string }[]>(`
+      SELECT sku FROM inventory_catalog_items WHERE upper(sku) LIKE $1
+    `, [`${base}-%`]);
+    let highest = 0n;
+    for (const row of existing) {
+      const normalizedSku = row.sku.toUpperCase();
+      if (!normalizedSku.startsWith(`${base}-`)) continue;
+      const suffix = normalizedSku.slice(base.length + 1);
+      if (!/^\d+$/.test(suffix)) continue;
+      const sequence = BigInt(suffix);
+      if (sequence > highest) highest = sequence;
+    }
+
+    const sku = `${base}-${(highest + 1n).toString().padStart(3, '0')}`;
+    if (sku.length > 100) throw new ConflictException('The item name cannot produce a valid unique SKU.');
+    return sku;
   }
 
   private async getBalance(manager: EntityManager, itemId: string, branchId: string, location: string) {

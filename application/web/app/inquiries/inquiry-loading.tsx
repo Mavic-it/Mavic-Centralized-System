@@ -48,13 +48,18 @@ export default function InquiryLoading({
             </div>
           </PageHeader>
           <div className={css.navSkeleton} aria-hidden="true">
-            {["Dashboard", "All inquiries", "Follow-ups", "Reports", "Settings"].map(
-              (tab) => <span key={tab} />,
-            )}
+            {(
+              ["dashboard", "list", "followups", "reports", "settings"] as const
+            ).map((tab) => (
+              <span
+                className={section === tab ? css.navSkeletonActive : undefined}
+                key={tab}
+              />
+            ))}
           </div>
           {section !== "settings" && (
             <section className={`${css.panel} ${css.filterPanel}`}>
-              <h2>Refine this view</h2>
+              <h2>Search and filter</h2>
               <LoadingFields
                 label="Loading inquiry filters"
                 labels={mainFilters[section]}
@@ -72,6 +77,13 @@ export default function InquiryLoading({
               <div>
                 <h2>At a glance</h2>
                 <p>Key activity for the filters you selected.</p>
+              </div>
+              <div
+                className={`${css.summaryActions} ${css.summaryActionsSkeleton}`}
+                aria-hidden="true"
+              >
+                <span />
+                <span />
               </div>
             </div>
             <div className={css.stats}>
@@ -128,19 +140,32 @@ export default function InquiryLoading({
           />
         </section>
       ) : (
-        <section className={css.panel}>
-          <LoadingTable
-            label="Loading inquiries"
-            headers={[
-              "Reference / Client",
-              "Date",
-              "Branch",
-              "Services",
-              "Status",
-              "Assigned staff",
-            ]}
-          />
-        </section>
+        <>
+          <section className={css.panel}>
+            {section === "list" && (
+              <div className={css.listToolbar} aria-hidden="true">
+                <div className={css.viewControl}>
+                  <div className={css.viewSwitchSkeleton}>
+                    <span />
+                    <span />
+                  </div>
+                </div>
+                <span className={css.exportSkeleton} />
+              </div>
+            )}
+            <LoadingTable
+              label="Loading inquiries"
+              headers={[
+                "Reference / Client",
+                "Date",
+                "Branch",
+                "Services",
+                "Status",
+                "Assigned staff",
+              ]}
+            />
+          </section>
+        </>
       )}
     </div>
   );
