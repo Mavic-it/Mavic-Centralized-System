@@ -117,7 +117,7 @@ export function DtrReview({
           {c.timeZone}. Corrections require a reason and return the row to
           draft. Free-text remarks do not grant paid time.
         </p>
-        {!!c.officialBusiness?.length&&<div className={styles.notice}><strong>Approved Official Business: {c.obCreditedMinutes??0} credited minutes.</strong>{c.officialBusiness.map(ob=><p key={ob.id}>{ob.destination} / {ob.id}</p>)}<p>Original punches stay separate. Cancel the OB request through its review workflow to remove this credit.</p></div>}
+        {!!c.officialBusiness?.length&&<div className={styles.notice}><strong>Approved Official Business: {c.obCreditedMinutes??0} credited minutes.</strong>{c.officialBusiness.map(ob=><p key={ob.id}>{ob.destination} / {ob.id}</p>)}<p>Original punches stay separate. Cancel the Official Business request through its review workflow to remove this credit.</p></div>}
         <FormLayout onSubmit={submit}>
           <div className={styles.grid}>
             <label className={styles.field}>
@@ -165,8 +165,8 @@ export function DtrReview({
                 }
               >
                 <option value="NORMAL">Normal</option>
-                <option value="WFH">Work From Home (WFH)</option>
-                <option value="OB">Official Business (OB)</option>
+                <option value="WFH">Work from home</option>
+                <option value="OB">Official Business</option>
                 <option value="RD">Rest day (RD)</option>
               </select>
             </label>

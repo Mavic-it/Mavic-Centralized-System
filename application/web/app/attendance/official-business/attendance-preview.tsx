@@ -8,10 +8,10 @@ export function ObAttendancePreview({
 }) {
   const c = calculation;
   return (
-    <section className={css.preview} aria-label="OB attendance impact">
+    <section className={css.preview} aria-label="Official Business attendance impact">
       <h3>Attendance impact</h3>
       <p>
-        Preview only. Approval authorizes OB time; biometric punches remain
+        Preview only. Approval authorizes Official Business time; biometric punches remain
         unchanged.
       </p>
       <dl className={css.facts}>
@@ -32,7 +32,7 @@ export function ObAttendancePreview({
           <dd>{c.actualOut ? obTime(c.actualOut) : "No punch"}</dd>
         </div>
         <div>
-          <dt>Approved OB credit</dt>
+          <dt>Approved Official Business credit</dt>
           <dd>{c.obCreditedMinutes ?? 0} minutes</dd>
         </div>
         <div>
@@ -40,8 +40,8 @@ export function ObAttendancePreview({
           <dd>{c.workedMinutes} minutes</dd>
         </div>
         <div>
-          <dt>DTR result</dt>
-          <dd>{c.payrollReady ? "Ready for DTR review" : "Needs review"}</dd>
+          <dt>Attendance result</dt>
+          <dd>{c.payrollReady ? "Ready for attendance review" : "Needs review"}</dd>
         </div>
       </dl>
       {!!c.exceptions.length && (

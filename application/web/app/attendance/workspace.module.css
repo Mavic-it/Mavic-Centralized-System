@@ -128,7 +128,7 @@
 }
 .branchPicker,
 .dateFilters label,
-.scheduleForm > label,
+.scheduleFields > label,
 .correctionForm > label,
 .overtimeForm > label,
 .rosterWeekPicker {
@@ -240,6 +240,17 @@
   font-weight: 600;
   letter-spacing: -0.025em;
 }
+.scheduleHeader {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 6px;
+  margin-inline: auto;
+  max-width: 1040px;
+  width: 100%;
+}
+.scheduleHeader .subtle {
+  max-width: 720px;
+}
 .dateFilters {
   display: flex;
   flex-wrap: wrap;
@@ -252,44 +263,87 @@
   font-size: calc(12px * var(--app-text-scale, 1));
 }
 .scheduleForm {
+  gap: 18px;
+  margin-inline: auto;
+  max-width: 1040px;
+}
+.scheduleGroup {
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  min-width: 0;
+  padding: 20px;
+}
+.scheduleGroupHeading {
+  margin-bottom: 18px;
+}
+.scheduleGroupHeading h3 {
+  color: var(--ws-text);
+  font-size: calc(15px * var(--app-text-scale, 1));
+  margin: 0 0 4px;
+}
+.scheduleGroupHeading p,
+.daysHint {
+  color: var(--ws-muted);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  margin: 0;
+}
+.scheduleFields {
   display: grid;
-  align-items: end;
-  gap: 20px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.scheduleLocation {
+  grid-column: 1 / -1;
 }
 .daysFieldset {
   border: 1px solid var(--ws-border);
   border-radius: 8px;
   grid-column: 1/-1;
   margin: 0;
-  padding: 16px;
+  padding: 18px 20px 20px;
 }
 .daysFieldset legend {
-  color: var(--ws-muted);
-  font-size: calc(12px * var(--app-text-scale, 1));
+  color: var(--ws-text);
+  font-size: calc(15px * var(--app-text-scale, 1));
+  font-weight: 650;
   padding: 0 6px;
 }
 .daysGrid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .daysGrid label {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   background: var(--ws-subtle);
+  border: 1px solid var(--ws-border);
   border-radius: 6px;
-  padding: 8px 12px;
+  min-height: 44px;
+  padding: 8px;
   color: var(--ws-text);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  cursor: pointer;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 600;
+}
+.daysGrid label:has(input:checked) {
+  background: var(--ws-brand-soft);
+  border-color: var(--ws-brand);
 }
 .daysGrid input {
   accent-color: var(--ws-brand);
   width: 16px;
   height: 16px;
 }
-.scheduleForm > button,
+.scheduleActions {
+  border-top: 1px solid var(--ws-border);
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 18px;
+}
 .correctionForm button {
   justify-self: start;
 }
@@ -591,6 +645,9 @@
   .scheduleForm {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .daysGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .headerActions {
     width: 100%;
   }
@@ -610,6 +667,12 @@
   .scheduleForm,
   .correctionForm {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .scheduleFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scheduleGroup {
+    padding: 16px;
   }
   .daysFieldset,
   .correctionForm h3,
@@ -692,6 +755,9 @@
   font-weight: 550;
 }
 @media (max-width: 600px) {
+  .daysGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .sectionSwitcherNav .sectionSwitcherButton {
     padding: 12px;
   }

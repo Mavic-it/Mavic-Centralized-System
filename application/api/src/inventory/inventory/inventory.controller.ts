@@ -78,6 +78,12 @@ export class InventoryController {
     return { success:true,data:{ id },message:'Inventory category deleted.' };
   }
 
+  @Get('items/sku-preview')
+  async previewSku(@Req() req: AuthenticatedRequest, @Query('name') name = '') {
+    this.assert(req,'CREATE',undefined,true);
+    return { success:true,data:{sku:await this.service.previewSku(name)},message:'Inventory SKU preview generated.' };
+  }
+
   @Get('items')
   async items(@Req() req: AuthenticatedRequest,@Query(validation) query: InventoryListQueryDto) {
     const user = this.assert(req,'VIEW',query.branchId);

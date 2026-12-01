@@ -1,6 +1,10 @@
 "use client";
 import { FormLayout } from "@/app/components/ui/form-layout";
-import { AttendanceMetricsLoading, AttendanceRecordsLoading } from "./attendance-loading";
+import {
+  AttendanceMetricsLoading,
+  AttendanceRecordsLoading,
+  BranchScheduleLoading,
+} from "./attendance-loading";
 import { LoadingList } from "../components/content-loading";
 import {
   loadWorkspaceBranchAccess,
@@ -39,10 +43,13 @@ import {
   TablePagination,
 } from "../components/table-pagination";
 import { notifyError, notifySuccess } from "../lib/notifications";
+import { replaceWorkspaceSearchParams } from "../lib/replace-workspace-search-params";
 import { RequiredMark } from "../components/required-mark";
 import styles from "./workspace.module.css";
 import {
+  createAttendanceScheduleForm,
   parseAttendanceSchedule,
+  type AttendanceScheduleForm,
   type AttendanceSchedule,
 } from "./attendance-schedule";
 import { WeeklyWorkRoster } from "./weekly-work-roster";
@@ -107,18 +114,6 @@ type AttendanceCorrection = {
   createdByName: string;
 };
 
-type ScheduleForm = {
-  timeZone: string;
-  workDays: number[];
-  shiftStart: string;
-  shiftEnd: string;
-  breakMinutes: string;
-  graceMinutes: string;
-  defaultLocation: string;
-};
-
-const DEFAULT_ATTENDANCE_TIME_ZONE = "Asia/Manila";
-
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
@@ -177,7 +172,7 @@ function toLocalInput(value: string | null): string {
 function AttendanceContent() {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
-  const [activeSection, setActiveSection] = useState<AttendanceSectionId>(
+  const [activeSection, setActiveSectionState] = useState<AttendanceSectionId>(
     () => {
       const section = searchParams.get("section");
       return [
@@ -193,6 +188,12 @@ function AttendanceContent() {
         : "overview";
     },
   );
+  function setActiveSection(section: AttendanceSectionId) {
+    setActiveSectionState(section);
+    replaceWorkspaceSearchParams({
+      section: section === "overview" ? null : section,
+    });
+  }
   const [from, setFrom] = useState(dateOffset(-30));
   const [to, setTo] = useState(currentLocalDate());
   const [attendancePageNumber, setAttendancePageNumber] = useState(1);
@@ -204,7 +205,7 @@ function AttendanceContent() {
   );
   const [overtimeReason, setOvertimeReason] = useState("");
   const [scheduleDrafts, setScheduleDrafts] = useState<
-    Record<string, ScheduleForm>
+    Record<string, AttendanceScheduleForm>
   >({});
   const sessionQuery = useQuery({
     queryKey: ["attendance-session"],
@@ -314,29 +315,10 @@ function AttendanceContent() {
   const scheduleDraft = scheduleDrafts[branchId];
   const scheduleForm = {
     ...(scheduleDraft ??
-      (scheduleQuery.data
-        ? {
-            timeZone:
-              scheduleQuery.data.timeZone || DEFAULT_ATTENDANCE_TIME_ZONE,
-            workDays: scheduleQuery.data.workDays,
-            shiftStart: scheduleQuery.data.shiftStart,
-            shiftEnd: scheduleQuery.data.shiftEnd,
-            breakMinutes: String(scheduleQuery.data.breakMinutes),
-            graceMinutes: String(scheduleQuery.data.graceMinutes),
-            defaultLocation:
-              scheduleQuery.data.defaultLocation?.trim() ||
-              selectedBranchDetails?.name ||
-              "",
-          }
-        : {
-            timeZone: DEFAULT_ATTENDANCE_TIME_ZONE,
-            workDays: [],
-            shiftStart: "",
-            shiftEnd: "",
-            breakMinutes: "",
-            graceMinutes: "",
-            defaultLocation: "",
-          })),
+      createAttendanceScheduleForm(
+        scheduleQuery.data ?? null,
+        selectedBranchDetails?.name,
+      )),
     defaultLocation:
       scheduleDraft?.defaultLocation.trim() ||
       scheduleQuery.data?.defaultLocation?.trim() ||
@@ -344,7 +326,7 @@ function AttendanceContent() {
       "",
   };
 
-  function updateScheduleDraft(update: Partial<ScheduleForm>) {
+  function updateScheduleDraft(update: Partial<AttendanceScheduleForm>) {
     setScheduleDrafts((previous) => ({
       ...previous,
       [branchId]: { ...scheduleForm, ...update },
@@ -489,7 +471,7 @@ function AttendanceContent() {
       ? ([
           {
             id: "dtr",
-            label: "Attendance & DTR",
+            label: "Attendance records",
             description: "Import, review & export",
             icon: ListChecks,
           },
@@ -525,6 +507,7 @@ function AttendanceContent() {
     : "overview";
   function saveSchedule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!branchId || scheduleQuery.isFetching || scheduleQuery.isError) return;
     scheduleMutation.mutate({
       timeZone: scheduleForm.timeZone.trim(),
       workDays: scheduleForm.workDays,
@@ -835,7 +818,7 @@ function AttendanceContent() {
               className={styles.panel}
               hidden={currentSection !== "branch-schedule"}
             >
-              <div className={styles.sectionHeader}>
+              <div className={`${styles.sectionHeader} ${styles.scheduleHeader}`}>
                 <h2 id="schedule-heading">Branch default schedule</h2>
                 <span className={styles.subtle}>
                   {scheduleQuery.data
@@ -855,80 +838,102 @@ function AttendanceContent() {
                     : "Unable to load the branch schedule."}
                 </p>
               )}
-              <FormLayout className={styles.scheduleForm} onSubmit={saveSchedule}>
-                <label>
-                  <span>
-                    Default time in <RequiredMark />
-                  </span>
-                  <input
-                    onChange={(event) =>
-                      updateScheduleDraft({ shiftStart: event.target.value })
-                    }
-                    required
-                    type="time"
-                    value={scheduleForm.shiftStart}
-                  />
-                </label>
-                <label>
-                  <span>
-                    Default time out <RequiredMark />
-                  </span>
-                  <input
-                    onChange={(event) =>
-                      updateScheduleDraft({ shiftEnd: event.target.value })
-                    }
-                    required
-                    type="time"
-                    value={scheduleForm.shiftEnd}
-                  />
-                </label>
-                <label>
-                  <span>
-                    Break (minutes) <RequiredMark />
-                  </span>
-                  <input
-                    max={720}
-                    min={0}
-                    onChange={(event) =>
-                      updateScheduleDraft({ breakMinutes: event.target.value })
-                    }
-                    required
-                    type="number"
-                    value={scheduleForm.breakMinutes}
-                  />
-                </label>
-                <label>
-                  <span>
-                    Grace period (minutes) <RequiredMark />
-                  </span>
-                  <input
-                    max={240}
-                    min={0}
-                    onChange={(event) =>
-                      updateScheduleDraft({ graceMinutes: event.target.value })
-                    }
-                    required
-                    type="number"
-                    value={scheduleForm.graceMinutes}
-                  />
-                </label>
-                <label>
-                  <span>Default location</span>
-                  <input
-                    autoComplete="off"
-                    maxLength={100}
-                    onChange={(event) =>
-                      updateScheduleDraft({
-                        defaultLocation: event.target.value,
-                      })
-                    }
-                    placeholder="e.g. M Spaces Ortigas"
-                    value={scheduleForm.defaultLocation}
-                  />
-                </label>
+              {branchId && scheduleQuery.isLoading && <BranchScheduleLoading />}
+              <FormLayout
+                className={styles.scheduleForm}
+                hidden={!branchId || !scheduleQuery.isSuccess}
+                onSubmit={saveSchedule}
+              >
+                <section
+                  aria-labelledby="schedule-shift-heading"
+                  className={styles.scheduleGroup}
+                >
+                  <div className={styles.scheduleGroupHeading}>
+                    <h3 id="schedule-shift-heading">Daily shift</h3>
+                    <p>
+                      Set the usual hours, break and arrival grace period for
+                      this branch.
+                    </p>
+                  </div>
+                  <div className={styles.scheduleFields} data-form-grid="custom">
+                    <label>
+                      <span>
+                        Default time in <RequiredMark />
+                      </span>
+                      <input
+                        onChange={(event) =>
+                          updateScheduleDraft({ shiftStart: event.target.value })
+                        }
+                        required
+                        type="time"
+                        value={scheduleForm.shiftStart}
+                      />
+                    </label>
+                    <label>
+                      <span>
+                        Default time out <RequiredMark />
+                      </span>
+                      <input
+                        onChange={(event) =>
+                          updateScheduleDraft({ shiftEnd: event.target.value })
+                        }
+                        required
+                        type="time"
+                        value={scheduleForm.shiftEnd}
+                      />
+                    </label>
+                    <label>
+                      <span>
+                        Break (minutes) <RequiredMark />
+                      </span>
+                      <input
+                        max={720}
+                        min={0}
+                        onChange={(event) =>
+                          updateScheduleDraft({ breakMinutes: event.target.value })
+                        }
+                        required
+                        type="number"
+                        value={scheduleForm.breakMinutes}
+                      />
+                    </label>
+                    <label>
+                      <span>
+                        Grace period (minutes) <RequiredMark />
+                      </span>
+                      <input
+                        max={240}
+                        min={0}
+                        onChange={(event) =>
+                          updateScheduleDraft({ graceMinutes: event.target.value })
+                        }
+                        required
+                        type="number"
+                        value={scheduleForm.graceMinutes}
+                      />
+                    </label>
+                    <label className={styles.scheduleLocation}>
+                      <span>Default location</span>
+                      <input
+                        autoComplete="off"
+                        maxLength={100}
+                        onChange={(event) =>
+                          updateScheduleDraft({
+                            defaultLocation: event.target.value,
+                          })
+                        }
+                        placeholder="e.g. M Spaces Ortigas"
+                        value={scheduleForm.defaultLocation}
+                      />
+                    </label>
+                  </div>
+                </section>
                 <fieldset className={styles.daysFieldset}>
                   <legend>Working days</legend>
-                  <div className={styles.daysGrid}>
+                  <p className={styles.daysHint}>
+                    Select the days when this default shift applies.
+                  </p>
+                  <div className={styles.daysGrid} data-form-grid="custom">
                     {[
                       "Sunday",
                       "Monday",
@@ -952,20 +957,27 @@ function AttendanceContent() {
                           }
                           type="checkbox"
                         />
-                        {day.slice(0, 3)}
+                        {day}
                       </label>
                     ))}
                   </div>
                 </fieldset>
-                <button
-                  className={styles.secondaryButton}
-                  disabled={!branchId || scheduleMutation.isPending}
-                  type="submit"
-                >
-                  {scheduleMutation.isPending
-                    ? "Saving schedule…"
-                    : "Save schedule"}
-                </button>
+                <footer className={styles.scheduleActions}>
+                  <button
+                    className={styles.secondaryButton}
+                    disabled={
+                      !branchId ||
+                      scheduleQuery.isFetching ||
+                      scheduleQuery.isError ||
+                      scheduleMutation.isPending
+                    }
+                    type="submit"
+                  >
+                    {scheduleMutation.isPending
+                      ? "Saving schedule…"
+                      : "Save schedule"}
+                  </button>
+                </footer>
               </FormLayout>
             </section>
           )}
@@ -1160,7 +1172,7 @@ function AttendanceContent() {
                                 type="button"
                               >
                                 {record.dtrCalculation
-                                  ? "Review DTR"
+                                  ? "Review attendance"
                                   : correctionId === record.id
                                     ? "Close"
                                     : "Correct"}

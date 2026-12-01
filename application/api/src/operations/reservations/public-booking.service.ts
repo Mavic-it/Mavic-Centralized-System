@@ -5,9 +5,10 @@ import type { DataSource, EntityManager } from 'typeorm';
 import { ReservationManagementService } from './reservation-management.service.js';
 import { scheduleConflict, type BookingSchedule, type Occupancy } from './booking-capacity.js';
 import type { PublicAvailabilityQuery, PublicBookingDto, PublicSpaceQuery, PublicCancellationDto } from './public-booking.dto.js';
+import { publicReservationBranch } from './public-booking-availability.js';
 
 type Row = Record<string, unknown>;
-const eligible = `r.public_bookable AND r.is_active AND b.is_active AND r.status NOT IN ('MAINTENANCE','INACTIVE') AND r.type IN ('MEETING_ROOM','CONFERENCE_ROOM','COWORKING_DESK')`;
+const eligible = `r.public_bookable AND r.is_active AND b.is_active AND ${publicReservationBranch('b')} AND r.status NOT IN ('MAINTENANCE','INACTIVE') AND r.type IN ('MEETING_ROOM','CONFERENCE_ROOM','COWORKING_DESK')`;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
 export class PublicBookingService {

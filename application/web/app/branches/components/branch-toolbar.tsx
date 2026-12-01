@@ -7,10 +7,13 @@ type BranchToolbarProps = {
   onViewChange?: (view: "cards" | "table") => void;
   search: string;
   status: string;
+  companyId?: string;
+  companies?: Array<{ id: string; name: string }>;
   branchesCount: number;
   isFetching: boolean;
   onSearchChange: (nextValue: string) => void;
   onStatusChange: (nextValue: string) => void;
+  onCompanyChange?: (nextValue: string) => void;
   onClearFilters?: () => void;
 };
 
@@ -19,10 +22,13 @@ export function BranchToolbar({
   onViewChange,
   search,
   status,
+  companyId = "",
+  companies = [],
   branchesCount,
   isFetching,
   onSearchChange,
   onStatusChange,
+  onCompanyChange,
   onClearFilters,
 }: BranchToolbarProps) {
   return (
@@ -73,7 +79,15 @@ export function BranchToolbar({
         </select>
       </label>
 
-      {(search || status !== "ALL") && onClearFilters && (
+      {companies.length > 0 && onCompanyChange && <label className="branch-filter">
+        Company
+        <select value={companyId} onChange={(event) => onCompanyChange(event.target.value)}>
+          <option value="">All companies</option>
+          {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+        </select>
+      </label>}
+
+      {(search || status !== "ALL" || companyId) && onClearFilters && (
         <button
           className="branch-secondary"
           type="button"
@@ -93,7 +107,7 @@ export function BranchToolbar({
             Updating list
           </>
         ) : (
-          `${branchesCount} ${search || status !== "ALL" ? "matching branches" : "branches"}`
+          `${branchesCount} ${search || status !== "ALL" || companyId ? "matching branches" : "branches"}`
         )}
       </span>
     </div>

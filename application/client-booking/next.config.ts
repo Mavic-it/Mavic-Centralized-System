@@ -4,7 +4,12 @@ const config: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.resolve(process.cwd(), "../.."),
   experimental: { proxyClientMaxBodySize: "16mb" },
-  allowedDevOrigins: ["192.168.110.9", "192.168.1.14", "192.168.1.13"],
+  allowedDevOrigins: [
+    "192.168.110.9",
+    "192.168.1.14",
+    "192.168.1.13",
+    "192.168.1.15",
+  ],
   turbopack: { root: path.resolve(process.cwd(), "../..") },
   async rewrites() {
     const apiBase = (

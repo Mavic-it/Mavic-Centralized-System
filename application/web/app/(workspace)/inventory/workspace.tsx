@@ -1,5 +1,6 @@
 "use client";
 import { FormLayout } from "@/app/components/ui/form-layout";
+import { TABLE_PAGE_SIZE, TablePagination } from "@/app/components/table-pagination";
 import { InventoryOverviewLoading, InventoryItemsLoading } from "./inventory-loading";
 
 import {
@@ -23,6 +24,8 @@ import { PageHeader, PageHeading } from "../../components/page-heading";
 import { Modal } from "../../components/ui/modal";
 import { handleApiUnauthorized } from "../../lib/handle-api-unauthorized";
 import { notifyError, notifySuccess } from "../../lib/notifications";
+import { useSearchParams } from "next/navigation";
+import { replaceWorkspaceSearchParams } from "../../lib/replace-workspace-search-params";
 import styles from "./inventory.module.css";
 
 type Branch = { id: string; name: string };
@@ -56,6 +59,35 @@ const inventoryTabs: { id: Tab; label: string; description: string; icon: typeof
   { id: "catalog", label: "Item catalog", description: "Search and maintain items", icon: Package },
   { id: "stock", label: "Stock management", description: "Balances and movements", icon: Boxes },
 ];
+const inventoryUnits = [
+  { value: "PCS", label: "Piece" },
+  { value: "BOX", label: "Box" },
+  { value: "PACK", label: "Pack" },
+  { value: "REAM", label: "Ream" },
+  { value: "SET", label: "Set" },
+  { value: "ROLL", label: "Roll" },
+  { value: "BOTTLE", label: "Bottle" },
+  { value: "PAIR", label: "Pair" },
+  { value: "KG", label: "Kilogram" },
+  { value: "L", label: "Liter" },
+  { value: "M", label: "Meter" },
+] as const;
+
+function unitChoiceFor(value: string) {
+  return inventoryUnits.find(unit => unit.value === value.trim().toUpperCase())?.value ?? "OTHER";
+}
+
+function skuSuggestion(name: string) {
+  const base = name.normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80)
+    .replace(/-+$/g, "") || "ITEM";
+  return `${base}-001`;
+}
+
 type ItemDraft = {
   name: string; sku: string; description: string; categoryId: string; itemType: string;
   trackingMethod: string; unit: string; reorderThreshold: number; maximumStockThreshold: string;
@@ -114,7 +146,16 @@ function itemDraft(item?: Item, branchId = ""): ItemDraft {
 }
 
 export default function InventoryWorkspace() {
-  const [tab, setTab] = useState<Tab>("overview");
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const initialTab = inventoryTabs.some(({ id }) => id === requestedTab)
+    ? (requestedTab as Tab)
+    : "overview";
+  const [tab, setTabState] = useState<Tab>(initialTab);
+  function setTab(nextTab: Tab) {
+    setTabState(nextTab);
+    replaceWorkspaceSearchParams({ tab: nextTab === "overview" ? null : nextTab });
+  }
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchAccess, setBranchAccess] = useState<BranchAccess | null>(null);
   const [branchFilter, setBranchFilter] = useState("ALL");
@@ -123,6 +164,8 @@ export default function InventoryWorkspace() {
   const [items, setItems] = useState<Item[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [totalItems, setTotalItems] = useState(0);
+  const [catalogPage, setCatalogPage] = useState(1);
+  const [stockPage, setStockPage] = useState(1);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("ACTIVE");
@@ -167,7 +210,8 @@ export default function InventoryWorkspace() {
     });
   }, []);
 
-  const dataKey = JSON.stringify([branchFilter, categoryFilter, search, statusFilter, tab]);
+  const activeTablePage = tab === "stock" ? stockPage : tab === "catalog" ? catalogPage : 1;
+  const dataKey = JSON.stringify([branchFilter, categoryFilter, search, statusFilter, tab, activeTablePage]);
   const [loadedDataKey, setLoadedDataKey] = useState("");
   const dataGeneration = useRef(0);
   const contentLoading = !error && (initialLoading || loadedDataKey !== dataKey);
@@ -184,7 +228,8 @@ export default function InventoryWorkspace() {
         search: search.trim() || undefined,
         categoryId: categoryFilter || undefined,
         status: statusFilter,
-        pageSize: "100",
+        page: String(activeTablePage),
+        pageSize: String(TABLE_PAGE_SIZE),
       });
       const [overviewResult, itemResult, movementResult] = await Promise.all([
         api<{ data: Overview }>(`/api/inventory/overview${scope}`),
@@ -203,7 +248,7 @@ export default function InventoryWorkspace() {
     } finally {
       if (generation === dataGeneration.current) { setInitialLoading(false); setRefreshing(false); }
     }
-  }, [branchFilter, categoryFilter, search, statusFilter, tab, dataKey]);
+  }, [activeTablePage, branchFilter, categoryFilter, search, statusFilter, tab, dataKey]);
 
   useEffect(() => {
     let active = true;
@@ -221,6 +266,17 @@ export default function InventoryWorkspace() {
     const generationRef = dataGeneration;
     return () => { window.clearTimeout(timer); generationRef.current++; };
   }, [branchAccess, loadData]);
+
+  useEffect(() => {
+    if (tab === "overview" || loadedDataKey !== dataKey) return;
+    const lastPage = Math.max(1, Math.ceil(totalItems / TABLE_PAGE_SIZE));
+    if (activeTablePage <= lastPage) return;
+    const timer = window.setTimeout(() => {
+      if (tab === "stock") setStockPage(lastPage);
+      else setCatalogPage(lastPage);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTablePage, dataKey, loadedDataKey, tab, totalItems]);
 
   const categoryOptions = useMemo(() => [...categories].sort((a,b) => a.name.localeCompare(b.name)), [categories]);
 
@@ -245,17 +301,25 @@ export default function InventoryWorkspace() {
     event.preventDefault();
     if (!dialog || (dialog.type !== "create" && dialog.type !== "edit")) return;
     const form = new FormData(event.currentTarget);
+    const selectedUnit = String(form.get("unit") ?? "");
+    const unit = selectedUnit === "OTHER"
+      ? String(form.get("customUnit") ?? "").trim()
+      : selectedUnit;
+    if (!unit) {
+      setError("Enter a unit for this item.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
       if (dialog.type === "create") {
-        await api("/api/inventory/items", {
+        const result = await api<{ data: { sku: string } }>("/api/inventory/items", {
           method: "POST",
           body: JSON.stringify({
-            name: String(form.get("name")), sku: String(form.get("sku")),
+            name: String(form.get("name")),
             description: String(form.get("description") ?? "").trim() || undefined,
             categoryId: String(form.get("categoryId")), itemType: String(form.get("itemType")),
-            trackingMethod: String(form.get("trackingMethod")), unit: String(form.get("unit")),
+            trackingMethod: String(form.get("trackingMethod")), unit,
             reorderThreshold: Number(form.get("reorderThreshold")),
             maximumStockThreshold: form.get("maximumStockThreshold") ? Number(form.get("maximumStockThreshold")) : null,
             purchasePrice: form.get("purchasePrice") ? Number(form.get("purchasePrice")) : null,
@@ -263,7 +327,7 @@ export default function InventoryWorkspace() {
             ...(overview?.canViewInventoryValue ? {} : { purchasePrice: undefined }),
           }),
         });
-        await refreshAfterWrite("Inventory item created.");
+        await refreshAfterWrite(`Inventory item created with item code ${result.data.sku}.`);
       } else {
         await api(`/api/inventory/items/${encodeURIComponent(dialog.item.id)}`, {
           method: "PATCH",
@@ -271,7 +335,7 @@ export default function InventoryWorkspace() {
             name: String(form.get("name")), sku: String(form.get("sku")),
             description: String(form.get("description") ?? "").trim() || null,
             categoryId: String(form.get("categoryId")), itemType: String(form.get("itemType")),
-            trackingMethod: String(form.get("trackingMethod")), unit: String(form.get("unit")),
+            trackingMethod: String(form.get("trackingMethod")), unit,
             reorderThreshold: Number(form.get("reorderThreshold")),
             maximumStockThreshold: form.get("maximumStockThreshold") ? Number(form.get("maximumStockThreshold")) : null,
             ...(overview?.canViewInventoryValue ? { purchasePrice: form.get("purchasePrice") ? Number(form.get("purchasePrice")) : null } : {}),
@@ -411,7 +475,7 @@ export default function InventoryWorkspace() {
           <label className={styles.filterLabel}>
             <FieldLabel>Branch</FieldLabel>
             <span className={styles.selectWrap}>
-              <select value={branchFilter} disabled={branches.length <= 1} onChange={event => { setDialog(null); setItems([]); setBranchFilter(event.target.value); }} aria-label="Filter inventory by branch">
+              <select value={branchFilter} disabled={branches.length <= 1} onChange={event => { setDialog(null); setItems([]); setCatalogPage(1); setStockPage(1); setBranchFilter(event.target.value); }} aria-label="Filter inventory by branch">
                 {branches.length > 1 && <option value="ALL">All assigned branches</option>}
                 {branches.map(branch => <option value={branch.id} key={branch.id}>{branch.name}</option>)}
               </select>
@@ -455,17 +519,21 @@ export default function InventoryWorkspace() {
               </div>
               <div className={styles.overviewGrid}>
                 <section className={styles.panel}>
-                  <div className={styles.panelHeader}><div><h3>Stock by branch</h3><p>Select a branch to view its stock.</p></div></div>
-                  {overview.branchDistribution.length ? <div className={styles.distribution}>
-                    {overview.branchDistribution.map(row => {
-                      const maximum = Math.max(1, ...overview.branchDistribution.map(item => item.onHand));
-                      return <button className={styles.distributionRow} type="button" key={row.id} onClick={() => setBranchFilter(row.id)} aria-pressed={branchFilter === row.id} aria-label={`View inventory for ${row.name}`}>
-                        <div className={styles.distributionMeta}><span>{row.name}</span><strong>{quantity(row.onHand)}</strong></div>
-                        <div className={styles.barTrack}><span className={styles.barFill} style={{ width: `${Math.max(3, row.onHand / maximum * 100)}%` }} /></div>
-                        <small>{quantity(row.itemCount)} registered items</small>
-                      </button>;
-                    })}
-                  </div> : <Empty title="No branch stock yet" detail="Register an item at a branch to begin tracking stock." />}
+                  <div className={styles.panelHeader}><div><h3>Low-stock alerts</h3><p>Select an item to view its branch stock.</p></div><button className={styles.textAction} type="button" onClick={() => setTab("stock")}>Manage stock</button></div>
+                  {overview.lowStockItems.length ? <div className={styles.alertList}>
+                    {overview.lowStockItems.map(row => <button className={styles.alertRow} type="button" key={`${row.id}-${row.branchId}`} onClick={() => {
+                      setBranchFilter(row.branchId);
+                      setSearch(row.sku);
+                      setStatusFilter("ALL");
+                      setCatalogPage(1);
+                      setStockPage(1);
+                      setTab("stock");
+                    }} aria-label={`Open ${row.name} stock at ${row.branchName}`}>
+                      <span className={styles.alertIcon}><AlertTriangle size={16} /></span>
+                      <span className={styles.alertDetails}><strong>{row.name}</strong><small>{row.sku} · {row.branchName}</small></span>
+                      <span className={styles.alertAmount}>{quantity(row.available)}<small>available</small></span>
+                    </button>)}
+                  </div> : <Empty title="No low-stock alerts" detail="Items are compared with their configured reorder threshold." />}
                 </section>
                 <section className={styles.panel}>
                   <div className={styles.panelHeader}><div><h3>Stock by category</h3><p>Select a category to browse its items.</p></div></div>
@@ -477,6 +545,8 @@ export default function InventoryWorkspace() {
                         setSearch("");
                         setStatusFilter("ALL");
                         setCategoryFilter(categoryId);
+                        setCatalogPage(1);
+                        setStockPage(1);
                         setTab("catalog");
                       }} aria-label={`Browse ${row.category} items`}>
                         <span>{row.category}</span><strong>{quantity(row.quantity)}</strong>
@@ -485,19 +555,17 @@ export default function InventoryWorkspace() {
                   </div> : <Empty title="No categorized stock" detail="Category totals will appear when stock is registered." />}
                 </section>
                 <section className={styles.panel}>
-                  <div className={styles.panelHeader}><div><h3>Low-stock alerts</h3><p>Select an item to view its branch stock.</p></div><button className={styles.textAction} type="button" onClick={() => setTab("stock")}>Manage stock</button></div>
-                  {overview.lowStockItems.length ? <div className={styles.alertList}>
-                    {overview.lowStockItems.map(row => <button className={styles.alertRow} type="button" key={`${row.id}-${row.branchId}`} onClick={() => {
-                      setBranchFilter(row.branchId);
-                      setSearch(row.sku);
-                      setStatusFilter("ALL");
-                      setTab("stock");
-                    }} aria-label={`Open ${row.name} stock at ${row.branchName}`}>
-                      <span className={styles.alertIcon}><AlertTriangle size={16} /></span>
-                      <span className={styles.alertDetails}><strong>{row.name}</strong><small>{row.sku} · {row.branchName}</small></span>
-                      <span className={styles.alertAmount}>{quantity(row.available)}<small>available</small></span>
-                    </button>)}
-                  </div> : <Empty title="No low-stock alerts" detail="Items are compared with their configured reorder threshold." />}
+                  <div className={styles.panelHeader}><div><h3>Stock by branch</h3><p>Select a branch to view its stock.</p></div></div>
+                  {overview.branchDistribution.length ? <div className={styles.distribution}>
+                    {overview.branchDistribution.map(row => {
+                      const maximum = Math.max(1, ...overview.branchDistribution.map(item => item.onHand));
+                      return <button className={styles.distributionRow} type="button" key={row.id} onClick={() => { setBranchFilter(row.id); setCatalogPage(1); setStockPage(1); }} aria-pressed={branchFilter === row.id} aria-label={`View inventory for ${row.name}`}>
+                        <div className={styles.distributionMeta}><span>{row.name}</span><strong>{quantity(row.onHand)}</strong></div>
+                        <div className={styles.barTrack}><span className={styles.barFill} style={{ width: `${Math.max(3, row.onHand / maximum * 100)}%` }} /></div>
+                        <small>{quantity(row.itemCount)} registered items</small>
+                      </button>;
+                    })}
+                  </div> : <Empty title="No branch stock yet" detail="Register an item at a branch to begin tracking stock." />}
                 </section>
                 <section className={styles.panel}>
                   <div className={styles.panelHeader}><div><h3>Recent movements</h3><p>Latest recorded stock changes</p></div><button className={styles.textAction} type="button" onClick={() => setTab("stock")}>Open stock</button></div>
@@ -517,9 +585,9 @@ export default function InventoryWorkspace() {
             </div>
           </div>
           <div className={styles.filters}>
-            <label className={styles.searchBox}><Search size={17} aria-hidden="true" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search item, SKU, or category" aria-label="Search inventory items" /></label>
-            <label className={styles.filterLabel}><FieldLabel>Category</FieldLabel><span className={styles.selectWrap}><select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}><option value="">All categories</option>{categoryOptions.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}</select><ChevronDown size={15} /></span></label>
-            <label className={styles.filterLabel}><FieldLabel>Status</FieldLabel><span className={styles.selectWrap}><select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option><option value="ARCHIVED">Archived</option><option value="ALL">All statuses</option></select><ChevronDown size={15} /></span></label>
+            <label className={styles.searchBox}><Search size={17} aria-hidden="true" /><input value={search} onChange={event => { setSearch(event.target.value); setCatalogPage(1); setStockPage(1); }} placeholder="Search item, SKU, or category" aria-label="Search inventory items" /></label>
+            <label className={styles.filterLabel}><FieldLabel>Category</FieldLabel><span className={styles.selectWrap}><select value={categoryFilter} onChange={event => { setCategoryFilter(event.target.value); setCatalogPage(1); setStockPage(1); }}><option value="">All categories</option>{categoryOptions.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}</select><ChevronDown size={15} /></span></label>
+            <label className={styles.filterLabel}><FieldLabel>Status</FieldLabel><span className={styles.selectWrap}><select value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setCatalogPage(1); setStockPage(1); }}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option><option value="ARCHIVED">Archived</option><option value="ALL">All statuses</option></select><ChevronDown size={15} /></span></label>
             <span className={styles.resultCount}>{quantity(totalItems)} items</span>
           </div>
           <div className={styles.tablePanel}>
@@ -545,6 +613,12 @@ export default function InventoryWorkspace() {
               </div>
             )}
           </div>
+          {!error && !contentLoading && totalItems > TABLE_PAGE_SIZE && <TablePagination
+            label={tab === "stock" ? "Stock items" : "Catalog items"}
+            page={activeTablePage}
+            totalItems={totalItems}
+            onPageChange={page => tab === "stock" ? setStockPage(page) : setCatalogPage(page)}
+          />}
           {tab === "stock" && <section className={styles.panel + " " + styles.movementPanel}><div className={styles.panelHeader}><div><h3>Movement history</h3><p>Posted changes are retained as an audit record.</p></div></div>{movements.length ? <MovementList movements={movements} /> : <Empty title="No stock history" detail="Stock receipts and issues will be listed here." />}</section>}
         </section>
       )}
@@ -615,24 +689,122 @@ function ItemDialog({ title, busy, onClose, onSubmit, categories, branches, init
   title: string; busy: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   categories: Category[]; branches: Branch[]; initial: ItemDraft; create?: boolean; canViewValue: boolean;
 }) {
+  const [itemName, setItemName] = useState(initial.name);
+  const [sku, setSku] = useState(() =>
+    create && initial.name.trim() ? skuSuggestion(initial.name) : initial.sku,
+  );
+  const [skuPreviewState, setSkuPreviewState] = useState<
+    "idle" | "loading" | "ready" | "fallback"
+  >("idle");
+  const [unitSelection, setUnitSelection] = useState(() => unitChoiceFor(initial.unit));
+  const [customUnit, setCustomUnit] = useState(() =>
+    unitChoiceFor(initial.unit) === "OTHER" ? initial.unit : "",
+  );
+  const skuPreviewMessage = !itemName.trim()
+    ? "Enter an item name to generate its code."
+    : skuPreviewState === "loading"
+      ? "Checking the next available code…"
+      : skuPreviewState === "fallback"
+        ? "The final unique code will be confirmed when you save."
+        : "Made from the item name. Duplicate names get the next number.";
+
+  useEffect(() => {
+    if (!create) return;
+    const name = itemName.trim();
+    if (!name) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setSkuPreviewState("loading");
+      const query = new URLSearchParams({ name }).toString();
+      void api<{ data: { sku: string } }>(`/api/inventory/items/sku-preview?${query}`, {
+        signal: controller.signal,
+      }).then(result => {
+        if (controller.signal.aborted) return;
+        setSku(result.data.sku);
+        setSkuPreviewState("ready");
+      }).catch(() => {
+        if (!controller.signal.aborted) setSkuPreviewState("fallback");
+      });
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [create, itemName]);
+
   return <Modal onClose={onClose} busy={busy} aria-labelledby="item-dialog-title"><div className={styles.dialog}>
     <div className={styles.dialogHeader}><div><span className={styles.eyebrow}>MASTER ITEM</span><h2 id="item-dialog-title">{title}</h2></div><button className={styles.closeButton} type="button" onClick={onClose} disabled={busy} aria-label="Close">×</button></div>
     <FormLayout onSubmit={onSubmit} className={styles.form}>
       <div className={styles.formGrid}>
-        <label className={styles.formField}><FieldLabel required>Item name</FieldLabel><input name="name" defaultValue={initial.name} required maxLength={200} placeholder="e.g. Bond paper A4" /></label>
-        <label className={styles.formField}><FieldLabel required>SKU</FieldLabel><input name="sku" defaultValue={initial.sku} required maxLength={100} placeholder="e.g. PAPER-A4-001" /></label>
+        <label className={styles.formField}>
+          <FieldLabel required>Item name</FieldLabel>
+          <input
+            name="name"
+            value={itemName}
+            onChange={event => {
+              const value = event.target.value;
+              setItemName(value);
+              if (create) {
+                setSku(value.trim() ? skuSuggestion(value) : "");
+                setSkuPreviewState(value.trim() ? "loading" : "idle");
+              }
+            }}
+            required
+            maxLength={200}
+            placeholder="e.g. Bond paper A4"
+          />
+        </label>
+        <label className={styles.formField}>
+          <FieldLabel required>Item code</FieldLabel>
+          {create ? (
+            <>
+              <output
+                className={`${styles.skuPreview} ${sku ? "" : styles.skuPreviewEmpty}`}
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                {sku || "Generated from item name"}
+              </output>
+              <small className={styles.formFieldHint} aria-live="polite">
+                {skuPreviewMessage}
+              </small>
+            </>
+          ) : (
+            <input
+              name="sku"
+              defaultValue={initial.sku}
+              required
+              maxLength={100}
+              placeholder="e.g. PAPER-A4-001"
+            />
+          )}
+        </label>
         <label className={styles.formField}><FieldLabel required>Category</FieldLabel><select name="categoryId" defaultValue={initial.categoryId} required><option value="" disabled>Select a category</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-        <label className={styles.formField}><FieldLabel required>Unit</FieldLabel><input name="unit" defaultValue={initial.unit} required maxLength={50} placeholder="PCS, BOX, REAM" /></label>
+        <div className={`${styles.formField} ${styles.unitField}`}>
+          <FieldLabel id="catalog-item-unit-label" required>Unit</FieldLabel>
+          <select id="catalog-item-unit" name="unit" aria-labelledby="catalog-item-unit-label" value={unitSelection} onChange={event => setUnitSelection(event.target.value)} required>
+            {inventoryUnits.map(unit => <option key={unit.value} value={unit.value}>{unit.label}</option>)}
+            <option value="OTHER">Other</option>
+          </select>
+          {unitSelection === "OTHER" && <div className={styles.customUnitField}>
+            <label htmlFor="catalog-item-custom-unit">
+              <FieldLabel required>Custom unit</FieldLabel>
+            </label>
+            <input id="catalog-item-custom-unit" name="customUnit" value={customUnit} onChange={event => setCustomUnit(event.target.value)} required maxLength={50} placeholder="e.g. Carton" />
+          </div>}
+        </div>
         <label className={styles.formField}><FieldLabel required>Item type</FieldLabel><select name="itemType" defaultValue={initial.itemType} required><option value="CONSUMABLE">Consumable</option><option value="EQUIPMENT">Equipment</option><option value="FURNITURE">Furniture</option><option value="TOOL">Tool</option><option value="ASSET">Fixed asset</option><option value="SPARE_PART">Spare part</option><option value="OTHER">Other</option></select></label>
-        <label className={styles.formField}><FieldLabel required>Tracking method</FieldLabel><select name="trackingMethod" defaultValue={initial.trackingMethod} required><option value="QUANTITY">Quantity tracked</option><option value="SERIALIZED">Serialized</option><option value="BATCH">Batch or lot</option><option value="EXPIRATION">Expiration tracked</option><option value="REUSABLE">Reusable</option><option value="RESERVABLE">Reservable</option></select></label>
-        <label className={styles.formField}><FieldLabel required>Reorder threshold</FieldLabel><input name="reorderThreshold" type="number" min="0" step="1" defaultValue={initial.reorderThreshold} required /></label>
-        <label className={styles.formField}><FieldLabel>Maximum stock</FieldLabel><input name="maximumStockThreshold" type="number" min="0" step="1" defaultValue={initial.maximumStockThreshold} placeholder="Set a maximum level" /></label>
+        <label className={styles.formField}><FieldLabel required>Track stock by</FieldLabel><select name="trackingMethod" defaultValue={initial.trackingMethod} required><option value="QUANTITY">Quantity tracked</option><option value="SERIALIZED">Serialized</option><option value="BATCH">Batch or lot</option><option value="EXPIRATION">Expiration tracked</option><option value="REUSABLE">Reusable</option><option value="RESERVABLE">Reservable</option></select></label>
+        <label className={styles.formField}><FieldLabel required>Reorder at</FieldLabel><input name="reorderThreshold" type="number" min="0" step="1" defaultValue={initial.reorderThreshold} required /></label>
+        <label className={styles.formField}><FieldLabel>Stock limit</FieldLabel><input name="maximumStockThreshold" type="number" min="0" step="1" defaultValue={initial.maximumStockThreshold} placeholder="Optional stock limit" /></label>
         {canViewValue && <label className={styles.formField}><FieldLabel>Purchase price</FieldLabel><input name="purchasePrice" type="number" min="0" step="0.01" defaultValue={initial.purchasePrice} placeholder="0.00" /></label>}
-        {create && <label className={styles.formField}><FieldLabel required>Register at branch</FieldLabel><select name="branchId" defaultValue={initial.branchId} required><option value="" disabled>Select a branch</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>}
-        {create && <label className={styles.formField}><FieldLabel required>Opening stock</FieldLabel><input name="openingStock" type="number" min="0" step="1" defaultValue="0" required /></label>}
+        {create && <label className={styles.formField}><FieldLabel required>Branch</FieldLabel><select name="branchId" defaultValue={initial.branchId} required><option value="" disabled>Select a branch</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>}
+        {create && <label className={styles.formField}><FieldLabel required>Starting stock</FieldLabel><input name="openingStock" type="number" min="0" step="1" defaultValue="0" required /></label>}
         <label className={styles.formField + " " + styles.fullField}><FieldLabel>Description</FieldLabel><textarea name="description" defaultValue={initial.description} rows={3} maxLength={5000} placeholder="Specifications or identifying details" /></label>
       </div>
-      {create && <p className={styles.formHint}>Opening stock, when entered, is saved as a permanent movement record.</p>}
+      {create && <p className={styles.formHint}>Starting stock is saved in the item’s stock history.</p>}
       <DialogActions busy={busy} onCancel={onClose} submit={create ? "Create item" : "Save changes"} />
     </FormLayout>
   </div></Modal>;
@@ -648,29 +820,31 @@ function StockMovementDialog({ item, movementType, branchId, branchName, busy, o
   const limit = receiving ? 2147483647 - item.onHand : item.available;
   const valid = amount !== "" && Number.isSafeInteger(units) && units > 0 && units <= limit;
   const after = valid ? item.available + (receiving ? units : -units) : null;
-  return <Modal className={styles.stockModal} busy={busy} onClose={onClose} aria-labelledby="stock-action-title">
-    <div className={styles.dialogHeader}>
+  return <Modal presentation="drawer" busy={busy} onClose={onClose} aria-labelledby="stock-action-title">
+    <header className={styles.dialogHeader}>
       <div><span className={styles.eyebrow}>{branchName}</span><h2 id="stock-action-title">{receiving ? "Receive stock" : "Issue stock"}</h2><p>{item.name} · {item.sku}</p></div>
       <button className={styles.closeButton} type="button" onClick={onClose} disabled={busy} aria-label="Close">×</button>
-    </div>
+    </header>
     <FormLayout className={styles.form} onSubmit={onSubmit}>
       <input type="hidden" name="branchId" value={branchId} />
-      <fieldset className={styles.movementFields} disabled={busy}>
-        <label className={styles.formField} htmlFor="stock-quantity"><FieldLabel required>Quantity ({item.unit})</FieldLabel></label>
-        <div className={styles.quantityControls}>
-          <button type="button" className={styles.secondaryButton} aria-label="Decrease quantity by one" disabled={busy || units <= 1 || !Number.isSafeInteger(units)} onClick={() => setAmount(String(units - 1))}>−</button>
-          <input id="stock-quantity" name="quantity" type="number" inputMode="numeric" min="1" max={Math.max(0, limit)} step="1" required value={amount} onChange={event => setAmount(event.target.value)} aria-invalid={!valid} aria-describedby="stock-quantity-feedback" />
-          <button type="button" className={styles.secondaryButton} aria-label="Increase quantity by one" disabled={busy || units >= limit || !Number.isSafeInteger(units)} onClick={() => setAmount(String(units + 1))}>+</button>
+      <div className={styles.movementFields} data-form-grid="custom">
+        <div className={styles.quantitySection} data-form-grid="custom">
+          <label className={styles.formField} htmlFor="stock-quantity"><FieldLabel required>Quantity ({item.unit})</FieldLabel></label>
+          <div className={styles.quantityControls}>
+            <button type="button" className={styles.secondaryButton} aria-label="Decrease quantity by one" disabled={busy || units <= 1 || !Number.isSafeInteger(units)} onClick={() => setAmount(String(units - 1))}>−</button>
+            <input id="stock-quantity" name="quantity" type="number" inputMode="numeric" min="1" max={Math.max(0, limit)} step="1" required value={amount} onChange={event => setAmount(event.target.value)} disabled={busy} aria-invalid={!valid} aria-describedby="stock-quantity-feedback" />
+            <button type="button" className={styles.secondaryButton} aria-label="Increase quantity by one" disabled={busy || units >= limit || !Number.isSafeInteger(units)} onClick={() => setAmount(String(units + 1))}>+</button>
+          </div>
+          <div className={styles.quickAdd}><span>Quick add</span><div className={styles.quantityShortcuts}>{[1, 5, 10].map(increment => <button key={increment} type="button" className={styles.secondaryButton} aria-label={`Add ${increment} ${item.unit}`} disabled={busy || !Number.isSafeInteger(units) || units + increment > limit} onClick={() => setAmount(String(units + increment))}>+{increment}</button>)}</div></div>
+          <p id="stock-quantity-feedback" className={styles.quantityFeedback}>{valid ? "Use the controls or enter a quantity." : `Enter a whole quantity between 1 and ${quantity(Math.max(0, limit))}.`}</p>
         </div>
-        <div className={styles.quantityShortcuts} aria-label="Add units">{[1, 5, 10].map(increment => <button key={increment} type="button" className={styles.secondaryButton} disabled={busy || !Number.isSafeInteger(units) || units + increment > limit} onClick={() => setAmount(String(units + increment))}>+{increment}</button>)}</div>
-        <p id="stock-quantity-feedback" className={styles.quantityFeedback}>{valid ? "Enter a quantity or use the shortcuts." : `Enter a whole quantity between 1 and ${quantity(Math.max(0, limit))}.`}</p>
         <div className={styles.balancePreview} role="status" aria-live="polite" aria-atomic="true"><span>Branch available stock</span><strong>{quantity(item.available)} → {after === null ? "—" : quantity(after)} {item.unit}</strong><small>Preview based on the loaded branch balance. Location availability is checked when posted.</small></div>
-        <details className={styles.quickDetails}><summary>Add notes or choose a storage location</summary><div className={styles.form}>
-          <label className={styles.formField}><FieldLabel>Storage location</FieldLabel><input name="storageLocation" maxLength={200} placeholder="Default location" /><small>Leave blank for the default location, or enter the registered location name.</small></label>
-          <label className={styles.formField}><FieldLabel>{receiving ? "Delivery reference or reason" : "Recipient and purpose"}</FieldLabel><textarea name="reason" rows={2} maxLength={1000} placeholder={receiving ? "e.g. Supplier delivery, reference DR-123" : "e.g. Issued to Maria for office supplies"} /></label>
+        <details className={styles.quickDetails}><summary><span>Storage location and notes</span><small>Optional</small></summary><div className={styles.movementDetailFields} data-form-grid="custom">
+          <label className={styles.formField}><FieldLabel>Storage location</FieldLabel><input name="storageLocation" maxLength={200} placeholder="e.g. Main storage" disabled={busy} /><small>Leave blank to use the default location.</small></label>
+          <label className={styles.formField}><FieldLabel>{receiving ? "Delivery reference or reason" : "Recipient and purpose"}</FieldLabel><textarea name="reason" rows={3} maxLength={1000} placeholder={receiving ? "e.g. Supplier delivery, reference DR-123" : "e.g. Issued to Maria for office supplies"} disabled={busy} /></label>
         </div></details>
-      </fieldset>
-      <div className={styles.stockSubmit}><button type="button" className={styles.secondaryButton} disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className={styles.primaryButton} disabled={busy || !valid}>{busy ? "Posting…" : `${receiving ? "Receive" : "Issue"} ${valid ? quantity(units) : ""} ${item.unit}`}</button></div>
+      </div>
+      <footer className={styles.stockSubmit}><button type="button" className={styles.secondaryButton} disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className={styles.primaryButton} disabled={busy || !valid}>{busy ? "Posting…" : `${receiving ? "Receive" : "Issue"} ${valid ? quantity(units) : ""} ${item.unit}`}</button></footer>
     </FormLayout>
   </Modal>;
 }

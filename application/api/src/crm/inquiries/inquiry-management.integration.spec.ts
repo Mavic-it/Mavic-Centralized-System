@@ -13,6 +13,7 @@ import { InquiryManagement1795910400000 } from '../../database/migrations/179591
 import { InquiryReservationLinks1795910401000 } from '../../database/migrations/1795910401000-InquiryReservationLinks.js';
 import { InquiryEventSequenceRepair1795910402000 } from '../../database/migrations/1795910402000-InquiryEventSequenceRepair.js';
 import { InquiryReminderSchemaRepair1795910403000 } from '../../database/migrations/1795910403000-InquiryReminderSchemaRepair.js';
+import { InquiryReferenceFunctionRepair1795910404000 } from '../../database/migrations/1795910404000-InquiryReferenceFunctionRepair.js';
 import type { AuthUserContext } from '../../foundation/auth/auth.context.js';
 import { InquiryManagementService } from './inquiry-management.service.js';
 import { InquiryImportService } from './inquiry-import.service.js';
@@ -69,7 +70,10 @@ describe.runIf(process.env.INQUIRY_DB_TEST === 'true')(
       await runner.startTransaction();
       const schema = `inquiry_fixture_${randomUUID().replaceAll('-', '')}`;
       await runner.query(`CREATE SCHEMA "${schema}";SET LOCAL search_path TO "${schema}",public;
-      CREATE TABLE branches(id varchar(100) PRIMARY KEY,name text,is_active boolean DEFAULT true,status text DEFAULT 'ACTIVE',manager_user_id text);
+      CREATE TABLE companies(id varchar(100) PRIMARY KEY,status text);
+      INSERT INTO companies(id,status) VALUES('company-a','ACTIVE');
+      CREATE TABLE user_company_access(user_id varchar(100),company_id varchar(100));
+      CREATE TABLE branches(id varchar(100) PRIMARY KEY,name text,is_active boolean DEFAULT true,status text DEFAULT 'ACTIVE',manager_user_id text,company_id varchar(100) DEFAULT 'company-a');
       CREATE TABLE users(id varchar(100) PRIMARY KEY,name text,email text,role text,branch_id varchar(100),status text DEFAULT 'ACTIVE');
       CREATE TABLE customers(id varchar(100) PRIMARY KEY,branch_id varchar(100),name text,email text,phone text);
       CREATE TABLE branch_settings(branch_id varchar(100),setting_key text,setting_value jsonb,PRIMARY KEY(branch_id,setting_key));
@@ -84,6 +88,7 @@ describe.runIf(process.env.INQUIRY_DB_TEST === 'true')(
       INSERT INTO users(id,name,email,role,branch_id) VALUES('admin','Synthetic admin','admin@example.invalid','SUPER_ADMIN','a'),('staff','Synthetic staff','staff@example.invalid','STAFF','a');`);
       await new InquiryManagement1795910400000().up(runner);
       await new InquiryReservationLinks1795910401000().up(runner);
+      await new InquiryReferenceFunctionRepair1795910404000().up(runner);
       const scoped = {
         query: runner.manager.query.bind(runner.manager),
         transaction: async <T>(fn: (m: typeof runner.manager) => Promise<T>) =>
@@ -128,6 +133,24 @@ describe.runIf(process.env.INQUIRY_DB_TEST === 'true')(
       expect(a.events).toHaveLength(1);
       const metrics = await service.analytics(actor, new InquiryQueryDto());
       expect(metrics.totals.total).toBe(2);
+    });
+    it('rejects preferred branches owned by another company or without verified ownership', async () => {
+      await runner.query("UPDATE branches SET company_id='company-b' WHERE id='b'");
+      await expect(service.save(actor, input())).rejects.toThrow('handling company');
+      await runner.query("UPDATE branches SET company_id=NULL WHERE id='a'");
+      await expect(service.save(actor, { ...input(), preferredBranchIds: [] })).rejects.toThrow('handling company');
+    });
+    it('restores a missing reference function before inquiry creation', async () => {
+      await runner.query(
+        'DROP FUNCTION next_inquiry_reference(); DROP SEQUENCE inquiry_reference_seq;',
+      );
+      await new InquiryReferenceFunctionRepair1795910404000().up(runner);
+
+      const first = await service.save(actor, input());
+      const second = await service.save(actor, input());
+
+      expect(first.record.reference).toMatch(/^INQ-\d{4}-\d{6}$/);
+      expect(second.record.reference).not.toBe(first.record.reference);
     });
     it('repairs event history tables created without their ordering sequence', async () => {
       const inquiry = await service.save(actor, input());
@@ -325,7 +348,9 @@ describe.runIf(process.env.INQUIRY_DB_TEST === 'true')(
     });
     it('honors disabled reminders and configured manager escalations', async () => {
       await runner.query(
-        `INSERT INTO users(id,name,email,role,branch_id) VALUES('manager','Synthetic manager','manager@example.invalid','BRANCH_MANAGER','a'); UPDATE branches SET manager_user_id='manager' WHERE id='a'`,
+        `INSERT INTO users(id,name,email,role,branch_id) VALUES('manager','Synthetic manager','manager@example.invalid','BRANCH_MANAGER','a');
+         INSERT INTO user_company_access(user_id,company_id) VALUES('manager','company-a');
+         UPDATE branches SET manager_user_id='manager' WHERE id='a'`,
       );
       const a = await service.save(actor, input());
       await service.schedule(actor, a.record.id, {

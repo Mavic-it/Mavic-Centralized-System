@@ -31,15 +31,18 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 export async function fetchBranches({
   search,
   status,
+  companyId,
   page,
 }: {
   search: string;
   status: string;
+  companyId?: string;
   page: number;
 }): Promise<BranchListResponse> {
   const params = new URLSearchParams({
     search,
     status,
+    ...(companyId ? { companyId } : {}),
     page: String(page),
     pageSize: "10",
   });
@@ -138,7 +141,7 @@ export async function deleteBranchDepartment(
 export async function createBranch(values: BranchFormValues): Promise<Branch> {
   return api<Branch>("", {
     method: "POST",
-    body: JSON.stringify(buildBranchPayload(values)),
+    body: JSON.stringify({ ...buildBranchPayload(values), companyId: values.companyId }),
   });
 }
 

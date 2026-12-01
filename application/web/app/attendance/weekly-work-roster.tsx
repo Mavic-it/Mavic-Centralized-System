@@ -338,8 +338,8 @@ export function WeeklyWorkRoster({
                             }}
                           >
                             <option value="OFFICE">Office</option>
-                            <option value="WFH">WFH</option>
-                            <option value="OB">OB (Official business)</option>
+                            <option value="WFH">Work from home</option>
+                            <option value="OB">Official Business</option>
                           </select>
                           <input
                             aria-label={`${employee.name}, ${weekdays[index]} assignment or location`}

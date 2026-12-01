@@ -158,7 +158,7 @@ export function DtrLedger({
           <div
             className={styles.scroll}
             role="region"
-            aria-label="Employee DTR totals"
+            aria-label="Employee attendance totals"
             tabIndex={0}
           >
             <table className={styles.table}>

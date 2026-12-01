@@ -18,10 +18,12 @@ import { BranchContextDto } from './branch-context.dto.js';
 import type { DataSource } from 'typeorm';
 import { getDataSourceToken } from '@nestjs/typeorm';
 import { MODULE_PERMISSION_REGISTRY, defaultModuleAccess } from '../permissions/module-registry.js';
+import { EffectiveModuleService, moduleOwner } from '../permissions/effective-module.service.js';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService, @Optional() @Inject(getDataSourceToken()) private readonly dataSource?: DataSource) {}
+  constructor(private readonly authService: AuthService, @Optional() @Inject(getDataSourceToken()) private readonly dataSource?: DataSource,
+    @Optional() private readonly effectiveModules?: EffectiveModuleService) {}
 
   @Get('me')
   currentUser(@Req() request: AuthenticatedRequest) {
@@ -37,6 +39,9 @@ export class AuthController {
       allBranches: user.allBranches,
       expiresAt: user.expiresAt,
       mustChangePassword: user.mustChangePassword ?? false,
+      deniedPermissionKeys: [] as string[],
+      grantedPermissionKeys: [] as string[],
+      editPermissionKeys: [] as string[],
     };
   }
 
@@ -55,6 +60,14 @@ export class AuthController {
     for (const item of MODULE_PERMISSION_REGISTRY) {
       if (item.parentKey && modes.get(item.key) !== 'DENY' && modes.get(item.parentKey) === 'DENY' && overrides.get(item.parentKey) !== 'DENY') modes.set(item.parentKey, 'VIEW');
     }
+    if (this.effectiveModules) {
+      const owners = [...new Set(MODULE_PERMISSION_REGISTRY.map(item => moduleOwner(item.key)).filter((key): key is string => Boolean(key)))];
+      const available = new Map(await Promise.all(owners.map(async owner => [owner, (await this.effectiveModules!.effectiveScope(user, owner, false)).length > 0] as const)));
+      for (const item of MODULE_PERMISSION_REGISTRY) {
+        const owner = moduleOwner(item.key);
+        if (owner && !available.get(owner)) modes.set(item.key, 'DENY');
+      }
+    }
     return { userId:user.userId,email:user.email,role:user.role,branchId:user.branchId,branchIds:user.branchIds,allBranches:user.allBranches,expiresAt:user.expiresAt,mustChangePassword:user.mustChangePassword??false,deniedPermissionKeys:[...modes].filter(([,mode])=>mode==='DENY').map(([key])=>key),grantedPermissionKeys:[...modes].filter(([,mode])=>mode!=='DENY').map(([key])=>key),editPermissionKeys:[...modes].filter(([,mode])=>mode==='EDIT').map(([key])=>key) };
   }
 
@@ -67,6 +80,25 @@ export class AuthController {
       selectedBranchIds: request.user.branchIds ?? (request.user.branchId ? [request.user.branchId] : []),
       allBranches: request.user.allBranches ?? false,
     };
+  }
+
+  @Get('workspaces')
+  async workspaces(@Req() request: AuthenticatedRequest) {
+    if (!request.user) throw new UnauthorizedException('Authentication required');
+    const access = await this.authService.getBranchAccess(request.user.userId);
+    if (!this.dataSource) return { canSwitch: access.canSwitch, companies: [], selectedBranchIds: request.user.branchIds ?? [] };
+    const ids = access.branches.map(branch => branch.id);
+    const rows = ids.length ? await this.dataSource.query<Array<{ id: string; name: string; companyId: string; companyName: string }>>(`
+      SELECT b.id,b.name,b.company_id AS "companyId",c.name AS "companyName"
+      FROM branches b JOIN companies c ON c.id=b.company_id
+      WHERE b.id=ANY($1::text[]) AND b.status='ACTIVE' AND c.status='ACTIVE'
+      ORDER BY c.name,b.name`, [ids]) : [];
+    const companies = new Map<string, { id: string; name: string; branches: Array<{ id: string; name: string }> }>();
+    for (const row of rows) {
+      if (!companies.has(row.companyId)) companies.set(row.companyId, { id: row.companyId, name: row.companyName, branches: [] });
+      companies.get(row.companyId)!.branches.push({ id: row.id, name: row.name });
+    }
+    return { canSwitch: access.canSwitch, companies: [...companies.values()], selectedBranchIds: request.user.branchIds ?? ids };
   }
 
   @Post('branch')

@@ -1,11 +1,13 @@
 "use client";
 import { ObCardsLoading, ObPageLoading } from "./ob-loading";
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, BriefcaseBusiness, CalendarDays, Clock3, MapPin, Plus, RefreshCw, RotateCcw } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { notifySuccess } from "../../lib/notifications";
 import { obApi, obDate, obTime } from "./api";
+import { replaceWorkspaceSearchParams } from "../../lib/replace-workspace-search-params";
 import type { ObContext, ObRequest } from "./types";
 import { ObRequestForm } from "./request-form";
 import { ObRequestDrawer } from "./request-drawer";
@@ -20,28 +22,43 @@ export function OfficialBusinessWorkspace({
   showHeading?: boolean;
 }) {
   const cache = useQueryClient();
-  const [view, setView] = useState("mine"),
-    [status, setStatus] = useState(""),
+  const searchParams = useSearchParams();
+  const requestedView = searchParams.get("obView");
+  const view = requestedView === "review" ? "review" : "mine";
+  const selected = searchParams.get("obId") ?? initialId ?? null;
+  const [status, setStatus] = useState(""),
     [from, setFrom] = useState(""),
     [to, setTo] = useState(""),
     [page, setPage] = useState(1),
-    [employeeId, setEmployeeId] = useState("");
-  const [filing, setFiling] = useState(false),
-    [selected, setSelected] = useState<string | null>(initialId ?? null);
+    [employeeId, setEmployeeId] = useState(""),
+    [reviewBranchId, setReviewBranchId] = useState("");
+  const [filing, setFiling] = useState(false);
+  function setView(nextView: string) {
+    replaceWorkspaceSearchParams({
+      obView: nextView === "review" ? "review" : null,
+    });
+  }
+  function setSelected(id: string | null) {
+    replaceWorkspaceSearchParams({ obId: id });
+  }
   const context = useQuery({
     queryKey: ["official-business", "context"],
     queryFn: () => obApi<ObContext>("/context"),
   });
-  const listView =
-    context.data?.canFile === false && context.data.canReview ? "review" : view;
-  const hasFilters = Boolean(status || from || to || employeeId);
+  const listView = context.data?.canReview
+    ? context.data.canFile === false
+      ? "review"
+      : view
+    : "mine";
+  const effectiveBranchId = branchId || reviewBranchId;
+  const hasFilters = Boolean(status || from || to || employeeId || (listView === "review" && !branchId && reviewBranchId));
   const params = new URLSearchParams({
     view: listView,
     status,
     from,
     to,
     page: String(page),
-    ...(listView === "review" && branchId ? { branchId } : {}),
+    ...(listView === "review" && effectiveBranchId ? { branchId: effectiveBranchId } : {}),
     ...(employeeId ? { employeeId } : {}),
   });
   for (const [key, value] of [...params]) if (!value) params.delete(key);
@@ -65,7 +82,7 @@ export function OfficialBusinessWorkspace({
     setFiling(false);
     if (id) setSelected(id);
   }
-  if (context.isPending) return <ObPageLoading />;
+  if (context.isPending) return <ObPageLoading showHeading={showHeading} />;
   if (context.isError)
     return (
       <section className={css.panel}>
@@ -122,6 +139,24 @@ export function OfficialBusinessWorkspace({
               </select>
             </label>
           )}
+          {listView === "review" && !branchId && context.data.branches.length > 1 && (
+            <label>
+              Branch
+              <select
+                value={reviewBranchId}
+                onChange={(e) => {
+                  setReviewBranchId(e.target.value);
+                  setEmployeeId("");
+                  setPage(1);
+                }}
+              >
+                <option value="">All authorized branches</option>
+                {context.data.branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>{branch.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           {listView === "review" && (
             <label>
               Employee
@@ -134,7 +169,7 @@ export function OfficialBusinessWorkspace({
               >
                 <option value="">All employees</option>
                 {context.data.employees
-                  .filter((e) => !branchId || e.branchId === branchId)
+                  .filter((e) => !effectiveBranchId || e.branchId === effectiveBranchId)
                   .map((e) => (
                     <option key={e.id} value={e.id}>
                       {e.name}
@@ -190,6 +225,7 @@ export function OfficialBusinessWorkspace({
                 setFrom("");
                 setTo("");
                 setEmployeeId("");
+                setReviewBranchId("");
                 setPage(1);
               }}
             >
@@ -198,7 +234,7 @@ export function OfficialBusinessWorkspace({
           )}
           <Button
             variant="outline"
-            aria-label="Refresh OB requests"
+            aria-label="Refresh Official Business requests"
             onClick={() => void list.refetch()}
             disabled={list.isFetching}
           >
@@ -206,7 +242,7 @@ export function OfficialBusinessWorkspace({
           </Button>
           {context.data.canFile && (
             <Button onClick={() => setFiling(true)}>
-              <Plus size={16} /> File OB
+              <Plus size={16} /> File Official Business
             </Button>
           )}
         </div>
@@ -232,7 +268,7 @@ export function OfficialBusinessWorkspace({
         ) : !list.data.items.length ? (
           <div className={css.empty}>
             <BriefcaseBusiness size={30} />
-            <h3>No OB filings in this view</h3>
+            <h3>No Official Business requests in this view</h3>
             <p>{hasFilters ? "Try clearing the filters to see more requests." : "Requests will appear here when filed."}</p>
           </div>
         ) : (

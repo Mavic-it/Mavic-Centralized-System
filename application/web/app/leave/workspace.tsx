@@ -4,6 +4,7 @@ import { PageHeading, PageHeader } from "../components/page-heading";
 import { RealtimeQueryProvider } from "../components/realtime-query-provider";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { replaceWorkspaceSearchParams } from "../lib/replace-workspace-search-params";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "../components/ui/button";
 import { api, currentYear, dateLabel } from "./api";
@@ -75,13 +76,14 @@ export function Workspace({ section }: { section: Section }) {
     enabled:
       !!context.data && (section !== "mine" || !!context.data.ownEmployee),
   });
-  const [requesting, setRequesting] = useState(false),
-    [selected, setSelected] = useState<string | null>(null);
+  const [requesting, setRequesting] = useState(false);
   const [leaveYear, setLeaveYear] = useState(String(currentYear()));
   const search = useSearchParams();
   const deepLink = search.get("requestId");
-  const [dismissed, setDismissed] = useState<string | null>(null);
-  const detail = selected ?? (deepLink !== dismissed ? deepLink : null);
+  const detail = deepLink;
+  function setSelected(id: string | null) {
+    replaceWorkspaceSearchParams({ requestId: id });
+  }
   const c = context.data;
   const [title, description] = titles[section];
   return (
@@ -167,10 +169,7 @@ export function Workspace({ section }: { section: Section }) {
               <RequestDrawer
                 id={detail}
                 context={c}
-                onClose={() => {
-                  setSelected(null);
-                  setDismissed(deepLink);
-                }}
+                onClose={() => setSelected(null)}
               />
             )}
           </>
@@ -195,7 +194,7 @@ function Requests({
   const search = useSearchParams();
   const [filters, setFilters] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      ["employeeId", "typeId", "status", "from", "to", "year"].map((k) => [
+      ["branchId", "employeeId", "typeId", "status", "from", "to", "year"].map((k) => [
         k,
         search.get(k) ?? "",
       ]),

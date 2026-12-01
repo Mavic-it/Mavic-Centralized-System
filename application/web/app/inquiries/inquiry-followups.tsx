@@ -1,8 +1,11 @@
 "use client";
 import { useState } from "react";
+import type { ReactNode } from "react";
+import { useRememberedView } from "../lib/use-remembered-view";
 import type { InquiryTask } from "./types";
 import { label } from "./types";
 import css from "./workspace.module.css";
+const FOLLOW_UP_VIEWS = ["list", "day", "week", "month"] as const;
 export function InquiryFollowUps({
   tasks,
   userId,
@@ -12,6 +15,7 @@ export function InquiryFollowUps({
   total,
   page,
   onPage,
+  exportControl,
 }: {
   tasks: InquiryTask[];
   userId: string;
@@ -21,9 +25,14 @@ export function InquiryFollowUps({
   total: number;
   page: number;
   onPage: (page: number) => void;
+  exportControl?: ReactNode;
 }) {
-  const [view, setView] = useState("list"),
-    [date, setDate] = useState(() => new Date().toLocaleDateString("en-CA"));
+  const [view, setView] = useRememberedView(
+    "inquiry-followups",
+    "list",
+    FOLLOW_UP_VIEWS,
+  );
+  const [date, setDate] = useState(() => new Date().toLocaleDateString("en-CA"));
   const now = new Date();
   const day = (s: string) =>
     new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(
@@ -74,12 +83,21 @@ export function InquiryFollowUps({
         </label>
         <label>
           View
-          <select value={view} onChange={(e) => setView(e.target.value)}>
+          <select
+            value={view}
+            onChange={(event) => {
+              const nextView = FOLLOW_UP_VIEWS.find(
+                (candidate) => candidate === event.target.value,
+              );
+              if (nextView) setView(nextView);
+            }}
+          >
             {["list", "day", "week", "month"].map((v) => (
               <option key={v}>{v}</option>
             ))}
           </select>
         </label>
+        {exportControl}
         {view !== "list" && (
           <label>
             Date

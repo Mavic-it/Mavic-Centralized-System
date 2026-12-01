@@ -1,4 +1,4 @@
-import { Eye, Pencil, Power, Trash2 } from "lucide-react";
+import { Blocks, Eye, Pencil, Power, Trash2 } from "lucide-react";
 import {
   AccountManagementAction,
   AccountManagementActions,
@@ -11,6 +11,7 @@ export function BranchActions({
   canDelete,
   statusPendingBranchId,
   onView,
+  onConfigureModules,
   onEdit,
   onToggleStatus,
   onDelete,
@@ -19,6 +20,7 @@ export function BranchActions({
   | "canDelete"
   | "statusPendingBranchId"
   | "onView"
+  | "onConfigureModules"
   | "onEdit"
   | "onToggleStatus"
   | "onDelete"
@@ -38,6 +40,14 @@ export function BranchActions({
         shortLabel="Edit branch"
         onClick={() => onEdit(branch)}
       />
+      {onConfigureModules && (
+        <AccountManagementAction
+          icon={Blocks}
+          label={`Configure modules for ${branch.name}`}
+          shortLabel="Configure modules"
+          onClick={() => onConfigureModules(branch)}
+        />
+      )}
       <AccountManagementAction
         icon={Power}
         label={

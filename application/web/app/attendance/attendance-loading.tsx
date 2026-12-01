@@ -1,4 +1,8 @@
-import { LoadingRegion, LoadingTable } from "../components/content-loading";
+import {
+  LoadingFields,
+  LoadingRegion,
+  LoadingTable,
+} from "../components/content-loading";
 import { Skeleton } from "../components/loading-ui";
 import css from "./workspace.module.css";
 import grid from "../components/schedule-grid.module.css";
@@ -11,4 +15,19 @@ export function AttendanceRecordsLoading({ canManage }: { canManage: boolean }) 
 }
 export function WeeklyRosterLoading() {
   return <LoadingTable label="Loading branch employees and schedules" headers={["EMPLOYEE", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]} className={grid.table} wrapClassName={grid.wrap} />;
+}
+export function BranchScheduleLoading() {
+  return (
+    <LoadingFields
+      label="Loading branch schedule"
+      labels={[
+        "Default time in",
+        "Default time out",
+        "Break",
+        "Grace period",
+        "Default location",
+      ]}
+      input
+    />
+  );
 }

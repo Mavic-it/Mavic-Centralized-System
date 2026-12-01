@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export type BranchFormValues = {
+  companyId: string;
   code: string;
   name: string;
   description: string;
@@ -19,6 +20,7 @@ export type BranchFormValues = {
 export const LEGACY_BRANCH_MANAGER = "__legacy__";
 
 export const branchFormSchema = z.object({
+  companyId: z.string().min(1, "Select a company"),
   code: z.string().trim().max(50, "Branch code must be 50 characters or fewer").regex(/^$|^[A-Za-z0-9][A-Za-z0-9_-]+$/, "Use letters, numbers, hyphens, or underscores"),
   name: z.string().trim().min(1, "Enter a branch name").max(200, "Branch name must be 200 characters or fewer"),
   description: z.string().trim().max(2000, "Description must be 2,000 characters or fewer"),

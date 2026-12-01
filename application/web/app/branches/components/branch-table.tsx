@@ -24,6 +24,7 @@ export type BranchTableProps = {
   statusPendingBranchId: string | null;
   onRetry: () => void;
   onView: (branch: Branch) => void;
+  onConfigureModules?: (branch: Branch) => void;
   onEdit: (branch: Branch) => void;
   onToggleStatus: (branch: Branch) => void;
   onDelete: (branch: Branch) => void;
@@ -133,7 +134,7 @@ export function BranchTable(props: BranchTableProps) {
                           </span>
                           <span>
                             <strong>{branch.name}</strong>
-                            <small>{branch.code}</small>
+                            <small>{branch.code} · {branch.companyName ?? "Company assignment pending"}</small>
                           </span>
                         </div>
                       </div>

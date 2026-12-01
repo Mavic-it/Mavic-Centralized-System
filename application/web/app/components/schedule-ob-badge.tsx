@@ -18,7 +18,9 @@ export function ScheduleObBadge({ requests }: { requests?: ScheduleOb[] }) {
           href={`/attendance/official-business?obId=${encodeURIComponent(r.id)}`}
           title={`${r.destination}: ${r.status}`}
         >
-          <strong>OB {r.status === "APPROVED" ? "approved" : "pending"}</strong>
+          <strong>
+            Official Business {r.status === "APPROVED" ? "approved" : "pending"}
+          </strong>
           <span>
             {r.destination}
             {r.cancellationPending ? " / Cancellation pending" : ""}

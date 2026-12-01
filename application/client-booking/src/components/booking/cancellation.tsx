@@ -21,6 +21,6 @@ export function CancellationForm() {
     <label htmlFor="cancel-email">Email used for the booking <span className="required" aria-hidden="true">*</span></label><input id="cancel-email" name="email" type="email" autoComplete="email" required maxLength={320} disabled={busy} />
     <label htmlFor="cancel-reason">Reason for cancellation <span className="required" aria-hidden="true">*</span></label><textarea id="cancel-reason" name="reason" required minLength={3} maxLength={1000} rows={4} disabled={busy} />
     {error && <p className="notice" role="alert">{error}</p>}{message && <p className="notice" role="status">{message}</p>}
-    <button className="button" disabled={busy}>{busy ? 'Sending request…' : 'Request cancellation'}</button>
+    <button className="button" disabled={busy}>{busy ? 'Sending request…' : 'Send cancellation request'}</button>
   </form>;
 }

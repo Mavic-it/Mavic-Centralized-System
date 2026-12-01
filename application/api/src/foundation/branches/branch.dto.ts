@@ -19,6 +19,10 @@ const trimNullableString = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() || null : value;
 
 export class CreateBranchDto {
+  @Transform(trimString)
+  @IsString()
+  @Length(1, 100)
+  companyId!: string;
   @IsOptional()
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim().toUpperCase() : value,

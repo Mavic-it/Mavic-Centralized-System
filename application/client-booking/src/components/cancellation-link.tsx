@@ -6,5 +6,5 @@ import { usePathname } from 'next/navigation';
 export function CancellationLink() {
   const pathname = usePathname();
   if (pathname === '/cancel' || pathname === '/cancel/') return null;
-  return <Link href="/cancel">Cancel a booking</Link>;
+  return <Link href="/cancel">Request to cancel a booking</Link>;
 }

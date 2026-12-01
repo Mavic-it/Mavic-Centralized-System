@@ -2,6 +2,7 @@
 
 import {
   CalendarDays,
+  Building2,
   ChartNoAxesCombined,
   Clock3,
   ClipboardList,
@@ -124,6 +125,8 @@ const navigationGroups: {
         href: "/system/password-reset-requests",
       },
       { label: "Branches", icon: MapPinned, href: "/branches" },
+      { label: "Companies", icon: MapPinned, href: "/companies", roles: ["SUPER_ADMIN"] },
+      { label: "System modules", icon: Settings, href: "/system/modules", roles: ["SUPER_ADMIN"] },
       { label: "Appearance", icon: Settings, href: "/system/appearance" },
     ],
   },
@@ -442,6 +445,41 @@ export default function AppShell({ role, children }: AppShellProps) {
               <p className="nav-group-label">{group.label}</p>
               <ul>
                 {group.items.map((item) => {
+                  if (item.href === "/branches")
+                    return (
+                      <SidebarNavGroup
+                        key="organization"
+                        label="Organization"
+                        icon={Building2}
+                        items={[
+                          ...(role === "SUPER_ADMIN"
+                            ? [
+                                {
+                                  label: "Companies",
+                                  icon: Building2,
+                                  href: "/companies",
+                                },
+                              ]
+                            : []),
+                          {
+                            label: "Branches",
+                            icon: MapPinned,
+                            href: "/branches",
+                          },
+                          ...(role === "SUPER_ADMIN" ? [{ label: "System modules", icon: Settings, href: "/system/modules" }] : []),
+                        ].filter((entry) => {
+                          const area = workspaceAreaForPath(entry.href);
+                          const key = area
+                            ? permissionKeyForPath(entry.href, area)
+                            : undefined;
+                          return !key || !deniedPermissionKeys.includes(key);
+                        })}
+                        pathname={pathname}
+                        compact={isSidebarCollapsed && !isMobileNavOpen}
+                        onNavigate={() => setIsMobileNavOpen(false)}
+                      />
+                    );
+                  if (item.href === "/companies" || item.href === "/system/modules") return null;
                   if (item.href === "/inquiries")
                     return (
                       <SidebarNavGroup

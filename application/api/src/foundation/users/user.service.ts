@@ -34,6 +34,7 @@ export type CreateUserInput = {
   employeeId?: string | null;
   temporaryPasswordExpiresAt?: Date;
   actorId?: string;
+  allowedBranchIds?: string[];
 };
 
 export type BranchManagerOption = Pick<
@@ -143,6 +144,8 @@ export class UserService {
 
   async createAccount(input: CreateUserInput): Promise<UserRecord> {
     const isSuperAdmin = input.role === 'SUPER_ADMIN';
+    if (input.allowedBranchIds && isSuperAdmin)
+      throw new Error('Account company access denied.');
     const supportsAllBranches =
       input.role === 'IT_ADMIN' ||
       input.role === 'HR_ADMIN' ||
@@ -177,6 +180,8 @@ export class UserService {
     };
 
     if (!this.dataSource) {
+      if (input.allowedBranchIds && (!record.branchId || !input.allowedBranchIds.includes(record.branchId)))
+        throw new Error('Account company access denied.');
       const duplicate = Array.from(this.users.values()).some(
         (user) =>
           user.email.trim().toLowerCase() ===
@@ -205,6 +210,8 @@ export class UserService {
             if (!employee.branchId) throw new Error('Employee and active branch are required');
             record.branchId = employee.branchId;
           }
+          if (input.allowedBranchIds && (!record.branchId || !input.allowedBranchIds.includes(record.branchId)))
+            throw new Error('Account company access denied.');
           if (
             employee.email.trim().toLowerCase() !==
             input.email.trim().toLowerCase()
@@ -223,13 +230,14 @@ export class UserService {
             throw new Error('An account already exists for this employee.');
           }
           if (record.branchId) {
-            const branches = await manager.query<Array<{ isActive: boolean }>>(
-              `SELECT is_active AS "isActive" FROM branches
-               WHERE id = $1 FOR SHARE`,
+            const branches = await manager.query<Array<{ isActive: boolean; companyId: string | null; companyStatus: string | null }>>(
+              `SELECT b.is_active AS "isActive",b.company_id AS "companyId",c.status AS "companyStatus"
+               FROM branches b LEFT JOIN companies c ON c.id=b.company_id
+               WHERE b.id = $1 FOR SHARE OF b`,
               [record.branchId],
             );
-            if (!branches[0]?.isActive) {
-              throw new Error('Select an active branch.');
+            if (!branches[0]?.isActive || !branches[0].companyId || branches[0].companyStatus !== 'ACTIVE') {
+              throw new Error('Select an active branch in an active company.');
             }
           }
           accountName = employee.name;
@@ -253,6 +261,10 @@ export class UserService {
             record.credentialEmailStatus,
           ],
         );
+        if (record.branchId && record.role !== 'SUPER_ADMIN') await manager.query(`
+          INSERT INTO user_company_access(user_id,company_id,created_by)
+          SELECT $1,b.company_id,$3 FROM branches b WHERE b.id=$2 AND b.company_id IS NOT NULL
+          ON CONFLICT DO NOTHING`, [record.id,record.branchId,input.actorId ?? null]);
         if (input.actorId) await manager.query(`INSERT INTO audit_logs(id,user_id,branch_id,action,resource,details,created_at)
           VALUES($1,$2,$3,'USER_ACCOUNT_CREATED','users',$4::jsonb,now())`,
         [randomUUID(), input.actorId, record.branchId ?? null, JSON.stringify({ targetUserId: record.id, credentialEmailStatus: record.credentialEmailStatus })]);
@@ -359,10 +371,13 @@ export class UserService {
   async updateStatus(
     id: string,
     status: UserAccountStatus,
+    allowedBranchIds?: string[],
   ): Promise<UserRecord | undefined> {
     if (!this.dataSource) {
       const user = this.users.get(id);
       if (!user) return undefined;
+      if (allowedBranchIds && (!user.branchId || !allowedBranchIds.includes(user.branchId)))
+        throw new Error('Account company access denied.');
       user.status = status;
       return user;
     }
@@ -370,10 +385,11 @@ export class UserService {
     const rows = await this.dataSource.query<UserRecord[]>(
       `UPDATE users
        SET status = $2
-       WHERE id = $1
+       WHERE id = $1 AND ($3::text[] IS NULL OR branch_id=ANY($3::text[]))
        RETURNING id, email, name, role, branch_id AS "branchId", status`,
-      [id, status],
+      [id, status, allowedBranchIds ?? null],
     );
+    if (!rows[0] && allowedBranchIds) throw new Error('Account company access denied.');
     return rows[0];
   }
 
@@ -383,13 +399,18 @@ export class UserService {
     employeeId?: string,
     branchId?: string | null,
     actorId?: string,
+    allowedBranchIds?: string[],
   ): Promise<UserRecord | undefined> {
     if (this.dataSource) {
-      return this.updateDatabaseRole(id, role, employeeId, branchId, actorId);
+      return this.updateDatabaseRole(id, role, employeeId, branchId, actorId, allowedBranchIds);
     }
 
     const current = this.users.get(id);
     if (!current) return undefined;
+    if (allowedBranchIds && (!current.branchId || !allowedBranchIds.includes(current.branchId)))
+      throw new Error('Account company access denied.');
+    if (allowedBranchIds && role === 'SUPER_ADMIN')
+      throw new Error('Account company access denied.');
     if (role === 'SUPER_ADMIN') {
       current.role = role;
       current.branchId = undefined;
@@ -420,6 +441,7 @@ export class UserService {
     employeeId?: string,
     branchId?: string | null,
     actorId?: string,
+    allowedBranchIds?: string[],
   ): Promise<UserRecord | undefined> {
     return this.dataSource!.transaction(async (manager) => {
       await manager.query(
@@ -438,6 +460,10 @@ export class UserService {
       );
       const current = users[0];
       if (!current) return undefined;
+      if (allowedBranchIds && (!current.branchId || !allowedBranchIds.includes(current.branchId)))
+        throw new Error('Account company access denied.');
+      if (allowedBranchIds && role === 'SUPER_ADMIN')
+        throw new Error('Account company access denied.');
 
       const assignments = await manager.query<Array<{ branchId: string }>>(
         `SELECT id AS "branchId" FROM branches
@@ -483,6 +509,8 @@ export class UserService {
         if (!employee.branchId) throw new Error('Employee and active branch are required');
         nextBranchId = employee.branchId;
       }
+      if (allowedBranchIds && (!nextBranchId || !allowedBranchIds.includes(nextBranchId)))
+        throw new Error('Account company access denied.');
 
       if (nextBranchId) {
         const branches = await manager.query<Array<{ isActive: boolean }>>(
@@ -578,10 +606,12 @@ export class UserService {
       const account = validate(rows[0]);
       if (account.employeeId !== employeeId) throw new Error('Employee link changed. Refresh and try again.');
       if (actor.allowedBranchIds && !actor.allowedBranchIds.includes(employee.branchId)) throw new Error('Account branch access denied.');
-      const branches = await manager.query<Array<{ isActive: boolean }>>(
-        'SELECT is_active AS "isActive" FROM branches WHERE id = $1 FOR SHARE', [branchId],
+      const branches = await manager.query<Array<{ isActive: boolean; companyId: string | null; companyStatus: string | null }>>(
+        `SELECT b.is_active AS "isActive",b.company_id AS "companyId",c.status AS "companyStatus"
+         FROM branches b LEFT JOIN companies c ON c.id=b.company_id WHERE b.id=$1 FOR SHARE OF b`, [branchId],
       );
-      if (!branches[0]?.isActive) throw new Error('Select an active branch.');
+      if (!branches[0]?.isActive || !branches[0].companyId || branches[0].companyStatus !== 'ACTIVE')
+        throw new Error('Select an active branch in an active company.');
       const transferred = await this.employees.updateEmployee(employeeId, {
         branchId, department,
         ...(employee.branchId !== branchId ? { managerEmployeeId: null } : {}),
@@ -592,6 +622,8 @@ export class UserService {
          RETURNING id, name, email, role, employee_id AS "employeeId", branch_id AS "branchId", status`,
         [id, branchId],
       );
+      await manager.query(`INSERT INTO user_company_access(user_id,company_id,created_by)
+        VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, [id,branches[0].companyId,actor.userId]);
       await manager.query(
         `INSERT INTO audit_logs (id, user_id, branch_id, action, resource, details, created_at)
          VALUES ($1, $2, $3, 'UPDATE', 'users', $4, now())`,
@@ -654,10 +686,12 @@ export class UserService {
     return { mustChangePassword: Boolean(rows[0]?.mustChangePassword) };
   }
 
-  async deleteAccount(id: string): Promise<void> {
+  async deleteAccount(id: string, allowedBranchIds?: string[]): Promise<void> {
     if (!this.dataSource) {
       const user = this.users.get(id);
       if (!user) throw new Error('User account not found.');
+      if (allowedBranchIds && (!user.branchId || !allowedBranchIds.includes(user.branchId)))
+        throw new Error('Account company access denied.');
       if (user.status !== 'ARCHIVED')
         throw new Error('Only archived accounts can be deleted.');
       this.users.delete(id);
@@ -665,10 +699,12 @@ export class UserService {
     }
 
     const users = await this.dataSource.query<
-      Array<{ email: string; status: UserStatus }>
-    >('SELECT email, status FROM users WHERE id = $1', [id]);
+      Array<{ email: string; status: UserStatus; branchId: string | null }>
+    >('SELECT email, status, branch_id AS "branchId" FROM users WHERE id = $1', [id]);
     const user = users[0];
     if (!user) throw new Error('User account not found.');
+    if (allowedBranchIds && (!user.branchId || !allowedBranchIds.includes(user.branchId)))
+      throw new Error('Account company access denied.');
     if (user.status !== 'ARCHIVED')
       throw new Error('Only archived accounts can be deleted.');
     const linkedEmployees = await this.dataSource.query<
@@ -688,7 +724,12 @@ export class UserService {
     ]);
     if (auditEntries[0]?.exists)
       throw new Error('This account has audit history and cannot be deleted.');
-    await this.dataSource.query('DELETE FROM users WHERE id = $1', [id]);
+    if (allowedBranchIds) {
+      const deleted = await this.dataSource.query<Array<{ id: string }>>(
+        `WITH deleted AS (DELETE FROM users WHERE id=$1 AND branch_id=ANY($2::text[]) RETURNING id)
+         SELECT id FROM deleted`, [id, allowedBranchIds]);
+      if (!deleted[0]) throw new Error('Account company access denied.');
+    } else await this.dataSource.query('DELETE FROM users WHERE id = $1', [id]);
   }
 
   async findById(id: string): Promise<UserRecord | undefined> {
@@ -728,7 +769,11 @@ export class UserService {
          LEFT JOIN employee_branch_access access ON access.user_id = u.id
          LEFT JOIN LATERAL (
            SELECT COALESCE(jsonb_agg(jsonb_build_object('id', ab.id, 'name', ab.name) ORDER BY ab.name, ab.id), '[]'::jsonb) AS branches
-           FROM branches ab WHERE ab.status='ACTIVE' AND (
+           FROM branches ab JOIN companies company ON company.id=ab.company_id AND company.status='ACTIVE'
+           WHERE ab.status='ACTIVE' AND (u.role='SUPER_ADMIN' OR EXISTS (
+             SELECT 1 FROM user_company_access company_access
+             WHERE company_access.user_id=u.id AND company_access.company_id=ab.company_id
+           )) AND (
              u.role IN ('SUPER_ADMIN','IT_ADMIN') OR
              u.role IN ('HR_ADMIN','BRANCH_MANAGER') AND (
                access.mode='ALL' OR access.mode='SELECTED' AND ab.id=ANY(access.branch_ids) OR

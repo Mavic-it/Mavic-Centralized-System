@@ -31,7 +31,7 @@ export class PasswordManagementController {
   }
 
   @Get('admin/password-reset-requests')
-  list(@Req() request: AuthenticatedRequest, @Query('status') status?: string) { return this.service.list(request.user!, status); }
+  list(@Req() request: AuthenticatedRequest, @Query('status') status?: string, @Query('branchId') branchId?: string) { return this.service.list(request.user!, status, branchId); }
 
   @Post('admin/password-reset-requests/:id/approve')
   approve(@Req() request: AuthenticatedRequest, @Param('id') id: string) { return this.service.approve(request.user!, id); }

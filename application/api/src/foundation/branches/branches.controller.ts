@@ -273,7 +273,7 @@ export class BranchesController {
       request.user?.userId,
     );
     if (input.managerUserId) {
-      this.auth.revokeSessionsForUser(input.managerUserId);
+      await this.auth.revokeSessionsForUser(input.managerUserId);
     }
     return {
       success: true,
@@ -312,8 +312,8 @@ export class BranchesController {
       input.managerUserId !== undefined &&
       input.managerUserId !== previous?.managerUserId
     ) {
-      if (input.managerUserId) this.auth.revokeSessionsForUser(input.managerUserId);
-      if (previous?.managerUserId) this.auth.revokeSessionsForUser(previous.managerUserId);
+      if (input.managerUserId) await this.auth.revokeSessionsForUser(input.managerUserId);
+      if (previous?.managerUserId) await this.auth.revokeSessionsForUser(previous.managerUserId);
     }
     return {
       success: true,
@@ -460,6 +460,7 @@ export class BranchesController {
     return {
       status: status as BranchStatus | 'ALL',
       search: query.search?.trim(),
+      companyId: query.companyId,
       branchId: query.branchId,
       page,
       pageSize,

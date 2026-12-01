@@ -6,6 +6,7 @@ import { DataSource } from 'typeorm';
 import { ReservationsManagement1793404800000 } from '../../database/migrations/1793404800000-ReservationsManagement.js';
 import { ReservationBookingHours1793750400000 } from '../../database/migrations/1793750400000-ReservationBookingHours.js';
 import { PublicClientBooking1794960000000 } from '../../database/migrations/1794960000000-PublicClientBooking.js';
+import { CompanyFoundation1795996800000 } from '../../database/migrations/1795996800000-CompanyFoundation.js';
 import { ReservationManagementService } from './reservation-management.service.js';
 import { PublicBookingService } from './public-booking.service.js';
 import type { PublicBookingDto } from './public-booking.dto.js';
@@ -21,7 +22,7 @@ describe.runIf(process.env.PUBLIC_BOOKING_DB_TEST === 'true')('Public booking Po
     base = await new DataSource(config).initialize();
     await base.query(`CREATE SCHEMA "${schema}"`);
     db = await new DataSource({...config,extra:{options:`-c search_path=${schema},public`,max:6}}).initialize();
-    await db.query(`CREATE TABLE branches(id varchar(100) PRIMARY KEY,name text,is_active boolean DEFAULT true,manager_user_id varchar(100));
+    await db.query(`CREATE TABLE branches(id varchar(100) PRIMARY KEY,name text,is_active boolean DEFAULT true,status text DEFAULT 'ACTIVE',manager_user_id varchar(100));
       CREATE TABLE users(id varchar(100) PRIMARY KEY,name text,email text,role text,branch_id varchar(100),status text DEFAULT 'ACTIVE');
       CREATE TABLE user_module_permissions(user_id varchar(100),permission_key text,effect text);
       CREATE TABLE user_branch_access(user_id varchar(100),mode text,branch_ids text[]);
@@ -36,7 +37,9 @@ describe.runIf(process.env.PUBLIC_BOOKING_DB_TEST === 'true')('Public booking Po
     const runner = db.createQueryRunner();
     await runner.connect();
     try { await new ReservationsManagement1793404800000().up(runner); await new ReservationBookingHours1793750400000().up(runner); await new PublicClientBooking1794960000000().up(runner); await new ManualReservationPayments1795046400000().up(runner);
-      await new ManualReservationRefunds1795046401000().up(runner); }
+      await new ManualReservationRefunds1795046401000().up(runner);
+      await new CompanyFoundation1795996800000().up(runner);
+      await runner.query("UPDATE branches SET company_id='00000000-0000-4000-8000-100000000001' WHERE id='a'"); }
     finally { await runner.release(); }
     admin = new ReservationManagementService(db); service = new PublicBookingService(db,admin);
     vi.useFakeTimers({toFake:['Date']}); vi.setSystemTime(new Date('2026-11-08T09:00:00+08:00'));
@@ -86,5 +89,24 @@ describe.runIf(process.env.PUBLIC_BOOKING_DB_TEST === 'true')('Public booking Po
     await db.query('UPDATE rooms SET public_bookable=false');
     expect(await service.spaces({branchId:'a'})).toEqual([]);
     await expect(service.create(input())).rejects.toMatchObject({status:404});
+  });
+  it('hides public spaces and blocks new bookings when company availability narrows', async () => {
+    const companyId = '00000000-0000-4000-8000-100000000001';
+    try {
+      await db.query(`INSERT INTO company_modules(company_id,module_key,state) VALUES($1,'operations.reservations','WIND_DOWN')
+        ON CONFLICT(company_id,module_key) DO UPDATE SET state='WIND_DOWN'`, [companyId]);
+      expect(await service.branches()).toEqual([]);
+      expect(await service.spaces({ branchId: 'a' })).toEqual([]);
+      await expect(service.create(input())).rejects.toMatchObject({ status: 404 });
+      await db.query(`UPDATE company_modules SET state='READ_ONLY' WHERE company_id=$1 AND module_key='operations.reservations'`, [companyId]);
+      expect(await service.branches()).toEqual([]);
+      await db.query(`UPDATE company_modules SET state='ENABLED' WHERE company_id=$1 AND module_key='operations.reservations'`, [companyId]);
+      await db.query(`INSERT INTO branch_modules(branch_id,module_key,state) VALUES('a','operations.reservations','DISABLED')
+        ON CONFLICT(branch_id,module_key) DO UPDATE SET state='DISABLED'`);
+      expect(await service.branches()).toEqual([]);
+    } finally {
+      await db.query(`DELETE FROM branch_modules WHERE branch_id='a' AND module_key='operations.reservations'`);
+      await db.query(`DELETE FROM company_modules WHERE company_id=$1 AND module_key='operations.reservations'`, [companyId]);
+    }
   });
 });

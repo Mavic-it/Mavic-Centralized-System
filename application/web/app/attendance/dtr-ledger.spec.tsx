@@ -54,11 +54,11 @@ describe("saved DTR presentation", () => {
       createElement(DtrLedger, { ledger, canManage: true, onReview: () => {} }),
     );
     expect(html).toContain("08:10");
-    expect(html).toContain("No time out");
+    expect(html).toContain("Missing");
     expect(html).toContain("Late · minutes");
     expect(html).toContain("1 unresolved employee-days");
-    expect(html).toContain("Review / edit");
-    expect(html).toContain('aria-label="DTR');
+    expect(html).toContain(">Review</button>");
+    expect(html).toContain('aria-label="Review attendance for');
   });
   it("hides editing in employee self service and escapes employee text", () => {
     const html = renderToStaticMarkup(
@@ -82,6 +82,7 @@ describe("saved DTR presentation", () => {
       }),
     );
     expect(html).toContain("Employee totals / export preview");
+    expect(html).toContain('aria-label="Employee attendance totals"');
     expect(html).toContain("TOTAL");
     expect(html).toContain("Excluded days");
     expect(html).not.toContain("Review / edit");

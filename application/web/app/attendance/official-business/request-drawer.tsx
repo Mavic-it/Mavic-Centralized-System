@@ -44,11 +44,11 @@ export function ObRequestDrawer({
       await confirm({
         title:
           r?.isOwner && choice === "APPROVE"
-            ? "Self-approve OB?"
-            : choice.replaceAll("_", " ").toLowerCase() + " OB?",
+            ? "Self-approve Official Business?"
+            : choice.replaceAll("_", " ").toLowerCase() + " Official Business?",
         description:
           choice === "APPROVE"
-            ? "This authorizes the filed work interval and updates draft DTR attendance. Original punches remain unchanged."
+            ? "This authorizes the filed work interval and updates draft attendance records. Original punches remain unchanged."
             : "This decision is recorded in request history. Approved attendance changes only after an authorized decision.",
         confirmLabel: "Confirm decision",
       })
@@ -130,8 +130,8 @@ export function ObRequestDrawer({
                   }
                 />{" "}
                 I confirm the employee worked continuously from the recorded
-                office IN until OB departure. This explicitly authorizes
-                coverage of the missing office OUT.
+                office clock-in until the Official Business departure. This
+                authorizes coverage of the missing office clock-out.
               </label>
             )}
             {(r.status === "PENDING" || r.status === "APPROVED") && (
@@ -162,7 +162,9 @@ export function ObRequestDrawer({
                         disabled={!comment.trim() || action.isPending}
                         onClick={() => void decide("APPROVE")}
                       >
-                        {r.isOwner ? "Approve own OB" : "Approve OB"}
+                        {r.isOwner
+                          ? "Approve my Official Business"
+                          : "Approve Official Business"}
                       </Button>
                       <Button
                         variant="outline"
@@ -186,7 +188,7 @@ export function ObRequestDrawer({
                         disabled={!comment.trim() || action.isPending}
                         onClick={() => void decide("REJECT_CANCELLATION")}
                       >
-                        Keep OB approved
+                        Keep Official Business approved
                       </Button>
                     </>
                   )}

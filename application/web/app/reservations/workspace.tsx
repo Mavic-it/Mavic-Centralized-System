@@ -39,6 +39,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Modal as AppModal } from "../components/ui/modal";
 import { useWorkspaceRole } from "../components/workspace-role-context";
 import { notifyError, notifySuccess } from "../lib/notifications";
+import { replaceWorkspaceSearchParams } from "../lib/replace-workspace-search-params";
+import { scheduleDebouncedSearch } from "../lib/schedule-debounced-search";
 import {
   reservationRequest,
   qs,
@@ -60,7 +62,7 @@ import { PaymentVerificationPanel } from "./payment-verification-panel";
 type Section = "calendar" | "list" | "spaces" | "reports" | "settings" | "payments";
 type CalendarView = "month" | "week" | "day";
 const sections: { key: Section; label: string; href: string }[] = [
-  { key: "calendar", label: "Booking calendar", href: "/reservations" },
+  { key: "calendar", label: "Reservation calendar", href: "/reservations" },
   { key: "list", label: "All reservations", href: "/reservations/list" },
   { key: "payments", label: "Payment Verification", href: "/reservations/payments" },
   {
@@ -80,6 +82,8 @@ const emptySummary: Summary = {
   availableSpaces: 0,
 };
 const day = (date: Date) => date.toISOString().slice(0, 10);
+const isCalendarDate = (value: string | null): value is string =>
+  Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && day(new Date(`${value}T00:00:00Z`)) === value);
 const move = (value: string, days: number) => {
   const d = new Date(`${value}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -225,7 +229,7 @@ export function BookingCalendar({
     <div
       className={`${s.calendar} ${view === "day" ? s.dayCalendar : ""}`}
       role="region"
-      aria-label={`${view} booking calendar`}
+      aria-label={`${view} reservation calendar`}
     >
       {view !== "day" && (
         <div className={s.weekdays}>
@@ -266,6 +270,13 @@ export function BookingCalendar({
                   <Plus size={15} />
                 </button>
               </div>
+              <button
+                type="button"
+                className={s.dayCreateArea}
+                onClick={() => onCreate(d)}
+                aria-label={`Create reservation on ${dateLabel(manilaIso(d, "12:00"), { weekday: "long", month: "long", day: "numeric" })}`}
+                title="Create reservation on this day"
+              />
               {bookings.slice(0, view === "month" ? 3 : 30).map((b) => (
                 <button
                   type="button"
@@ -319,8 +330,18 @@ export default function ReservationsWorkspace({
     [status, setStatus] = useState(searchParams.get("status") ?? ""),
     [search, setSearch] = useState(""),
     [appliedSearch, setAppliedSearch] = useState("");
-  const [date, setDate] = useState(() => localDay(new Date().toISOString())),
-    [view, setView] = useState<CalendarView>("month");
+  const [date, setDateState] = useState(() => {
+    const requestedDate = searchParams.get("date");
+    return isCalendarDate(requestedDate)
+      ? requestedDate
+      : localDay(new Date().toISOString());
+  });
+  const [view, setViewState] = useState<CalendarView>(() => {
+    const requestedView = searchParams.get("calendarView");
+    return requestedView === "week" || requestedView === "day"
+      ? requestedView
+      : "month";
+  });
   const [rangeStart, setRangeStart] = useState(
     () =>
       searchParams.get("from") ?? move(localDay(new Date().toISOString()), -30),
@@ -343,10 +364,17 @@ export default function ReservationsWorkspace({
   const [createDate, setCreateDate] = useState<string | null>(null),
     [editingBooking, setEditingBooking] = useState(false),
     [editingId, setEditingId] = useState<string | null>(null),
-    [detailId, setDetailId] = useState<string | null>(null),
-    [detail, setDetail] = useState<Detail | null>(null);
-  const [reasonAction, setReasonAction] = useState<string | null>(null),
+    [reasonAction, setReasonAction] = useState<string | null>(null),
     [reasonDraft, setReasonDraft] = useState("");
+  const detailId = searchParams.get("reservationId");
+  const [loadedDetail, setLoadedDetail] = useState<{
+    id: string;
+    value: Detail;
+  } | null>(null);
+  const detail = loadedDetail?.id === detailId ? loadedDetail.value : null;
+  function setDetail(value: Detail | null) {
+    setLoadedDetail(value && detailId ? { id: detailId, value } : null);
+  }
   const [spaceImageProcessing, setSpaceImageProcessing] = useState(false);
   const [spaceDialog, setSpaceDialog] = useState(false),
     [editingSpace, setEditingSpace] = useState<Space | null>(null),
@@ -406,6 +434,42 @@ export default function ReservationsWorkspace({
     notifyError(message);
   };
 
+  function setDate(nextDate: string) {
+    setDateState(nextDate);
+    const today = localDay(new Date().toISOString());
+    replaceWorkspaceSearchParams({ date: nextDate === today ? null : nextDate });
+  }
+
+  function setView(nextView: CalendarView) {
+    setViewState(nextView);
+    replaceWorkspaceSearchParams({
+      calendarView: nextView === "month" ? null : nextView,
+    });
+  }
+
+  function setDetailId(nextId: string | null) {
+    replaceWorkspaceSearchParams({ reservationId: nextId });
+  }
+
+  useEffect(() => {
+    if (!detailId) return;
+    let active = true;
+    reservationRequest<Detail>(`/${encodeURIComponent(detailId)}`)
+      .then((nextDetail) => {
+        if (active) setLoadedDetail({ id: detailId, value: nextDetail });
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        const message = cause instanceof Error ? cause.message : "Could not open reservation.";
+        setError(message);
+        notifyError(message);
+        replaceWorkspaceSearchParams({ reservationId: null });
+      });
+    return () => {
+      active = false;
+    };
+  }, [detailId]);
+
   const [seenReservationQuery, setSeenReservationQuery] = useState(searchQuery);
   if (seenReservationQuery !== searchQuery) {
     setSeenReservationQuery(searchQuery);
@@ -415,6 +479,15 @@ export default function ReservationsWorkspace({
     setStatus(params.get("status") ?? "");
     setRangeStart(params.get("from") ?? move(today, -30));
     setRangeEnd(params.get("to") ?? move(today, 60));
+    const requestedDate = params.get("date");
+    if (isCalendarDate(requestedDate)) setDateState(requestedDate);
+    else setDateState(today);
+    const requestedView = params.get("calendarView");
+    setViewState(
+      requestedView === "week" || requestedView === "day"
+        ? requestedView
+        : "month",
+    );
     setPage(1);
   }
 
@@ -490,6 +563,13 @@ export default function ReservationsWorkspace({
     }
   }, [canManage, branchId, status, appliedSearch, windowRange.from, windowRange.to, page, section, requestKey]);
   useEffect(() => {
+    if (section !== "list") return;
+    return scheduleDebouncedSearch(search, appliedSearch, (nextSearch) => {
+      setAppliedSearch(nextSearch);
+      setPage(1);
+    });
+  }, [appliedSearch, search, section]);
+  useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
     const generationRef = loadGeneration;
     return () => { window.clearTimeout(timer); generationRef.current++; };
@@ -505,7 +585,7 @@ export default function ReservationsWorkspace({
         .then(setSettings)
         .catch((e: unknown) => {
           showError(
-            e instanceof Error ? e.message : "Unable to load booking policy.",
+            e instanceof Error ? e.message : "Unable to load reservation policy.",
           );
         });
     const selectedDate = onDate || localDay(new Date().toISOString());
@@ -523,15 +603,9 @@ export default function ReservationsWorkspace({
     setEditingId(null);
     setCreateDate(selectedDate);
   };
-  const openDetail = async (id: string) => {
+  const openDetail = (id: string) => {
     setDetailId(id);
     setDetail(null);
-    try {
-      setDetail(await reservationRequest<Detail>(`/${encodeURIComponent(id)}`));
-    } catch (e) {
-      showError(e instanceof Error ? e.message : "Could not open booking.");
-      setDetailId(null);
-    }
   };
   const openEdit = () => {
     if (!detail) return;
@@ -726,15 +800,16 @@ export default function ReservationsWorkspace({
       );
     }
   };
-  const navDate = (direction: number) =>
-    setDate((d) => {
-      if (view !== "month")
-        return move(d, direction * (view === "week" ? 7 : 1));
-      const next = new Date(`${d}T00:00:00Z`);
-      next.setUTCDate(1);
-      next.setUTCMonth(next.getUTCMonth() + direction);
-      return day(next);
-    });
+  const navDate = (direction: number) => {
+    if (view !== "month") {
+      setDate(move(date, direction * (view === "week" ? 7 : 1)));
+      return;
+    }
+    const next = new Date(`${date}T00:00:00Z`);
+    next.setUTCDate(1);
+    next.setUTCMonth(next.getUTCMonth() + direction);
+    setDate(day(next));
+  };
   const duration = Math.max(
     0,
     (new Date(manilaIso(draft.date || date, draft.end)).getTime() -
@@ -839,7 +914,7 @@ export default function ReservationsWorkspace({
                 ? "View spaces"
                 : label === "Pending approval"
                   ? "Review queue"
-                  : "View bookings"}
+                  : "View reservations"}
             </span>
           </button>
         ))}
@@ -857,14 +932,14 @@ export default function ReservationsWorkspace({
               <h2>{sections.find((x) => x.key === section)?.label}</h2>
               <p>
                 {section === "calendar"
-                  ? "Choose a day or select a booking to view details."
+                  ? "Choose a day or select a reservation to view details."
                   : section === "list"
-                    ? "Search, review and manage branch bookings."
+                    ? "Search, review and manage branch reservations."
                     : section === "spaces"
                       ? "Reservable rooms and their current capacity and rates."
                       : section === "reports"
                         ? "Booked value is separate from recorded payments."
-                        : "Booking policy for the selected branch."}
+                        : "Reservation policy for the selected branch."}
               </p>
             </div>
           </div>
@@ -878,7 +953,7 @@ export default function ReservationsWorkspace({
             <RefreshCw size={17} />
           </button>
         </div>
-        <div className={s.filters}>
+        <div className={`${s.filters} ${section === "spaces" ? s.spaceFilters : ""}`}>
           <label>
             Branch
             <select
@@ -895,6 +970,18 @@ export default function ReservationsWorkspace({
               )}
             </select>
           </label>
+          {section === "spaces" && canManage && (
+            <button
+              type="button"
+              className={s.primary}
+              onClick={() => {
+                setEditingSpace(null);
+                setSpaceDialog(true);
+              }}
+            >
+              <Plus size={16} /> Add space
+            </button>
+          )}
           {(section === "calendar" || section === "list") && (
             <>
               <label>
@@ -932,12 +1019,15 @@ export default function ReservationsWorkspace({
                 }}
               >
                 <label className={s.search}>
-                  <Search size={16} /> Search customer or reference
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search bookings"
-                  />
+                  Search reservations
+                  <span className={s.searchControl}>
+                    <Search size={16} aria-hidden="true" />
+                    <input
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Customer name or reservation reference"
+                    />
+                  </span>
                 </label>
                 <button className={s.secondary} type="submit">
                   Search
@@ -1044,7 +1134,7 @@ export default function ReservationsWorkspace({
             </div>
             {!contentLoading && !loadError && bookings.total > bookings.items.length && (
               <p className={s.notice}>
-                Showing the first {bookings.items.length} bookings. Narrow the
+                Showing the first {bookings.items.length} reservations. Narrow the
                 branch, space, or status filter to see the rest.
               </p>
             )}
@@ -1113,19 +1203,6 @@ export default function ReservationsWorkspace({
         )}
         {!contentLoading && !loadError && section === "spaces" && (
           <>
-            <div className={s.sectionActions}>
-              {canManage && (
-                <button
-                  className={s.secondary}
-                  onClick={() => {
-                    setEditingSpace(null);
-                    setSpaceDialog(true);
-                  }}
-                >
-                  <Plus size={16} /> Add space
-                </button>
-              )}
-            </div>
             <SpaceGallery
               spaces={spaces}
               canManage={canManage}
@@ -1144,7 +1221,7 @@ export default function ReservationsWorkspace({
                 className={s.secondary}
                 onClick={() => {
                   const header =
-                    "Branch,Category,Bookings,Confirmed,Cancelled,No-show,Booked value,Recorded payments";
+                    "Branch,Category,Reservations,Confirmed,Cancelled,No-show,Reservation value,Recorded payments";
                   const lines = reports.map((r) =>
                     [
                       r.branch,
@@ -1177,7 +1254,7 @@ export default function ReservationsWorkspace({
                 <article key={i} className={s.reportRow}>
                   <strong>{String(r.category)}</strong>
                   <span>{String(r.branch)}</span>
-                  <span>{String(r.total)} bookings</span>
+                  <span>{String(r.total)} reservations</span>
                   <span>Booked {money(Number(r.bookedValue))}</span>
                   <span>Recorded {money(Number(r.recordedPayments))}</span>
                 </article>
@@ -1194,7 +1271,7 @@ export default function ReservationsWorkspace({
             <PaymentAccountSettings branchId={branchId} branches={branches} />
             {!branchId ? (
               <p className={s.empty}>
-                Choose a branch to view its booking settings.
+                Choose a branch to view its reservation settings.
               </p>
             ) : (
               <FormLayout
@@ -1203,12 +1280,12 @@ export default function ReservationsWorkspace({
                   e.preventDefault();
                   if (settings.openTime >= settings.closeTime) {
                     showError(
-                      "Booking close time must be after its opening time.",
+                      "Reservation close time must be after its opening time.",
                     );
                     return;
                   }
                   if (settings.allowedDays.length === 0) {
-                    showError("Choose at least one available booking day.");
+                    showError("Choose at least one available reservation day.");
                     return;
                   }
                   setError("");
@@ -1228,7 +1305,7 @@ export default function ReservationsWorkspace({
                   aria-labelledby="booking-rules-heading"
                 >
                   <div className={s.settingsGroupHeading}>
-                    <h3 id="booking-rules-heading">Booking rules</h3>
+                    <h3 id="booking-rules-heading">Reservation rules</h3>
                     <p>
                       Set how far ahead customers can book and the standard
                       reservation length.
@@ -1253,8 +1330,8 @@ export default function ReservationsWorkspace({
                       />
                     </label>
                     <label>
-                      <FieldLabel required>Maximum booking window</FieldLabel>
-                      <span>How many days ahead customers can book</span>
+                      <FieldLabel required>Maximum reservation window</FieldLabel>
+                      <span>How far ahead customers can request a reservation</span>
                       <input
                         required
                         type="number"
@@ -1270,7 +1347,7 @@ export default function ReservationsWorkspace({
                       />
                     </label>
                     <label>
-                      <FieldLabel required>Default booking duration</FieldLabel>
+                      <FieldLabel required>Default reservation duration</FieldLabel>
                       <span>Minutes</span>
                       <input
                         required
@@ -1299,7 +1376,7 @@ export default function ReservationsWorkspace({
                       }
                     />
                     <span>
-                      <strong>Automatically confirm available bookings</strong>
+                      <strong>Automatically confirm available reservations</strong>
                       <small>Turn off to require manager approval.</small>
                     </span>
                   </label>
@@ -1444,7 +1521,7 @@ export default function ReservationsWorkspace({
             {!review ? (
               <>
                 <h3>
-                  <CalendarDays size={17} /> Booking details
+                  <CalendarDays size={17} /> Reservation details
                 </h3>
                 <div className={s.formGrid}>
                   <label>
@@ -1478,7 +1555,7 @@ export default function ReservationsWorkspace({
                             showError(
                               error instanceof Error
                                 ? error.message
-                                : "Unable to load booking policy.",
+                                : "Unable to load reservation policy.",
                             );
                           });
                       }}
@@ -1726,8 +1803,8 @@ export default function ReservationsWorkspace({
         <Modal
           title={
             reasonAction === "reject" || reasonAction === "cancel"
-              ? "Decline or cancel booking"
-              : `${statusLabel(reasonAction)} booking`
+              ? "Decline or cancel reservation"
+              : `${statusLabel(reasonAction)} reservation`
           }
           onClose={() => setReasonAction(null)}
         >
@@ -1753,7 +1830,7 @@ export default function ReservationsWorkspace({
                 className={s.secondary}
                 onClick={() => setReasonAction(null)}
               >
-                Keep booking
+                Keep reservation
               </button>
               <button
                 type="submit"
@@ -1801,7 +1878,7 @@ export default function ReservationsWorkspace({
                 </div>
               </section>
               <section className={s.detailSection}>
-                <h4>Booking details</h4>
+                <h4>Reservation details</h4>
                 <dl className={s.detailGrid}>
                   {[
                     ["Purpose", detail.record.purpose],
@@ -1844,7 +1921,7 @@ export default function ReservationsWorkspace({
                 </dl>
               </section>
               <section className={s.detailSection}>
-                <h4>Payment</h4>{Boolean(detail.record.manual_payment_required)&&<p>This booking requires independently verified payment. <Link href="/reservations/payments">Open Payment Verification</Link></p>}
+                <h4>Payment</h4>{Boolean(detail.record.manual_payment_required)&&<p>This reservation requires independently verified payment. <Link href="/reservations/payments">Open Payment Verification</Link></p>}
                 <dl className={s.detailGrid}>
                   <div>
                     <dt>Status</dt>
@@ -1897,7 +1974,7 @@ export default function ReservationsWorkspace({
                       className={s.secondary}
                       onClick={openEdit}
                     >
-                      Edit booking
+                      Edit reservation
                     </button>
                   )}
                 {String(detail.record.status) === "PENDING" && canManage && !detail.record.manual_payment_required && (
@@ -1936,7 +2013,7 @@ export default function ReservationsWorkspace({
                       onClick={() => void action("decline-or-cancel")}
                       disabled={busy}
                     >
-                      Decline / cancel booking
+                      Decline / cancel reservation
                     </button>
                   )}
                 {String(detail.record.status) === "CONFIRMED" && canManage && (
@@ -2035,7 +2112,7 @@ export default function ReservationsWorkspace({
               )}
               {detail.customerHistory.length > 0 && (
                 <>
-                  <h4>Customer booking history</h4>
+                  <h4>Customer reservation history</h4>
                   {detail.customerHistory.map((past, i) => (
                     <p key={i} className={s.history}>
                       {past.reference} ·{" "}
@@ -2183,7 +2260,7 @@ export default function ReservationsWorkspace({
             <SpaceImageInput initialImage={editingSpace?.imageData} onProcessing={setSpaceImageProcessing} />
             <label className={s.checkbox}>
               <input type="checkbox" name="publicBookable" defaultChecked={editingSpace?.publicBookable ?? false} />
-              Allow public client bookings (meeting rooms and coworking only)
+              Allow public client reservations (meeting rooms and coworking only)
             </label>
             <label className={s.checkbox}>
               <input
@@ -2191,7 +2268,7 @@ export default function ReservationsWorkspace({
                 name="isActive"
                 defaultChecked={editingSpace?.isActive ?? true}
               />{" "}
-              Active for booking
+              Available for reservations
             </label>
             <div className={s.dialogActions}>
               <button className={s.primary} disabled={busy || spaceImageProcessing}>
@@ -2225,7 +2302,7 @@ export default function ReservationsWorkspace({
               if (ok) setBlockSpace(null);
             }}
           >
-            <p>Bookings cannot be created during this maintenance period.</p>
+            <p>Reservations cannot be created during this maintenance period.</p>
             <div className={s.formGrid}>
               <label>
                 <FieldLabel required={true}>Date</FieldLabel>

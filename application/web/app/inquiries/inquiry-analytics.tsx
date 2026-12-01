@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { Analytics, Metadata } from "./types";
 import { label } from "./types";
@@ -8,11 +8,13 @@ export function InquiryAnalytics({
   report,
   search,
   meta,
+  exportControl,
 }: {
   data: Analytics;
   report: boolean;
   search: string;
   meta?: Metadata;
+  exportControl?: ReactNode;
 }) {
   const t = data.totals;
   const rates = {
@@ -156,15 +158,18 @@ export function InquiryAnalytics({
             <h2 id="inquiry-summary-title">At a glance</h2>
             <p>Key activity for the filters you selected.</p>
           </div>
-          <button
-            type="button"
-            className={css.secondary}
-            aria-expanded={showAllMetrics}
-            aria-controls="inquiry-metric-cards"
-            onClick={() => setShowAllMetrics((expanded) => !expanded)}
-          >
-            {showAllMetrics ? "Show fewer metrics" : "Show all metrics"}
-          </button>
+          <div className={css.summaryActions}>
+            <button
+              type="button"
+              className={css.secondary}
+              aria-expanded={showAllMetrics}
+              aria-controls="inquiry-metric-cards"
+              onClick={() => setShowAllMetrics((expanded) => !expanded)}
+            >
+              {showAllMetrics ? "Show fewer metrics" : "Show all metrics"}
+            </button>
+            {exportControl}
+          </div>
         </div>
         <div id="inquiry-metric-cards" className={css.stats}>
           {Object.entries(cards)

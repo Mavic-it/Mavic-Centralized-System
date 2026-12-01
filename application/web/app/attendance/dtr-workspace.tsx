@@ -2,6 +2,7 @@
 import { LoadingList } from "../components/content-loading";
 import { RequiredMark } from "../components/required-mark";
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useConfirmation } from "../components/ui/confirmation-provider";
 import { DtrImport } from "./dtr-import";
@@ -27,6 +28,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { IconActionButton } from "../components/icon-action-button";
+import { replaceWorkspaceSearchParams } from "../lib/replace-workspace-search-params";
 const today = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Manila",
@@ -47,9 +49,20 @@ export function DtrWorkspace({
   initialFrom?: string;
   initialTo?: string;
 }) {
+  const searchParams = useSearchParams();
   const client = useQueryClient(),
     confirm = useConfirmation();
-  const [tab, setTab] = useState("ledger"),
+  const requestedTab = searchParams.get("dtrTab");
+  const canRestoreRequestedTab =
+    canManage || requestedTab === "ledger" || requestedTab === "summary";
+  const initialTab =
+    canRestoreRequestedTab &&
+    ["ledger", "import", "summary", "settings", "history"].includes(
+      requestedTab ?? "",
+    )
+      ? (requestedTab ?? "ledger")
+      : "ledger";
+  const [tab, setTabState] = useState(initialTab),
     [from, setFrom] = useState(initialFrom ?? today),
     [to, setTo] = useState(initialTo ?? today),
     [employeeId, setEmployee] = useState(""),
@@ -57,6 +70,20 @@ export function DtrWorkspace({
     [reason, setReason] = useState(""),
     [periodAction, setPeriodAction] = useState("SAVE"),
     [exportFormat, setExportFormat] = useState("xlsx");
+  function setTab(nextTab: string) {
+    const allowed = ["ledger", "summary"].includes(nextTab) || canManage;
+    const safeTab =
+      allowed &&
+      ["ledger", "import", "summary", "settings", "history"].includes(
+        nextTab,
+      )
+        ? nextTab
+        : "ledger";
+    setTabState(safeTab);
+    replaceWorkspaceSearchParams({
+      dtrTab: safeTab === "ledger" ? null : safeTab,
+    });
+  }
   const params = new URLSearchParams({
     branchId,
     from,
@@ -154,7 +181,7 @@ export function DtrWorkspace({
   if (!branchId)
     return (
       <p className={styles.notice}>
-        Select an authorized branch to open Attendance & DTR.
+        Select an authorized branch to open attendance records.
       </p>
     );
   return (
@@ -164,7 +191,7 @@ export function DtrWorkspace({
         aria-label="Attendance workflow and filters"
       >
         <div className={styles.workflowHeader}>
-          <nav className={styles.workflowNav} aria-label="DTR workflow">
+          <nav className={styles.workflowNav} aria-label="Attendance record workflow">
             {[
               { id: "ledger", label: "Records", icon: ListChecks },
               ...(canManage
@@ -413,8 +440,8 @@ export function DtrWorkspace({
                   value={exportFormat}
                   onChange={(e) => setExportFormat(e.target.value)}
                 >
-                  <option value="xlsx">Formatted DTR - Excel (.xlsx)</option>
-                  <option value="csv">DTR records - CSV</option>
+                  <option value="xlsx">Attendance records - Excel (.xlsx)</option>
+                  <option value="csv">Attendance records - CSV</option>
                   <option value="summary">Employee summary - CSV</option>
                 </select>
               </label>

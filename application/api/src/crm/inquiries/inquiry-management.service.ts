@@ -60,10 +60,22 @@ const joins = `FROM inquiries i JOIN branches b ON b.id=i.branch_id LEFT JOIN us
 export class InquiryManagementService {
   constructor(readonly db: DataSource) {}
 
+  private canAssignOwner(user: AuthUserContext) {
+    return (
+      user.role === 'SUPER_ADMIN' ||
+      user.role === 'HR_ADMIN' ||
+      user.role === 'BRANCH_MANAGER'
+    );
+  }
+
   async authorize(user: AuthUserContext, action = 'list', write = false) {
     const key = `crm.inquiries.${action}`;
     const entry = registryEntry(key);
     if (!entry) throw new ForbiddenException('Inquiry access denied.');
+    if (action === 'assign' && !this.canAssignOwner(user))
+      throw new ForbiddenException(
+        'Only administrators and managers can assign inquiry owners.',
+      );
     const overrides =
       user.role === 'SUPER_ADMIN'
         ? []
@@ -322,11 +334,14 @@ export class InquiryManagementService {
     for (const id of d.preferredBranchIds) this.branch(user, id);
     const branchIds = [...new Set([d.branchId, ...d.preferredBranchIds])];
     const branches = await m.query<Row[]>(
-      `SELECT id FROM branches WHERE is_active AND id=ANY($1::varchar[])`,
-      [branchIds],
+      `SELECT candidate.id FROM branches candidate
+        JOIN branches handling ON handling.id=$2 AND handling.company_id=candidate.company_id
+        WHERE candidate.is_active AND handling.is_active AND candidate.company_id IS NOT NULL
+          AND candidate.id=ANY($1::varchar[])`,
+      [branchIds, d.branchId],
     );
     if (branches.length !== branchIds.length)
-      throw new BadRequestException('Choose active authorized branches.');
+      throw new BadRequestException('Choose active branches in the handling company.');
     const [staff] = await m.query<Row[]>(
       `SELECT id FROM users WHERE id=$1 AND status='ACTIVE' AND (branch_id=$2 OR role='SUPER_ADMIN')`,
       [d.assignedStaffId, d.branchId],
@@ -491,11 +506,13 @@ export class InquiryManagementService {
     );
   }
   async save(user: AuthUserContext, d: SaveInquiryDto, id?: string) {
+    if (!id && !this.canAssignOwner(user)) d.assignedStaffId = user.userId;
+    const data = d;
     await this.authorize(user, id ? 'update' : 'create', true);
-    if (!id && d.assignedStaffId !== user.userId)
+    if (!id && data.assignedStaffId !== user.userId)
       await this.authorize(user, 'assign', true);
     const key = await this.db.transaction(async (m) => {
-      if (!id) return this.insert(m, user, d);
+      if (!id) return this.insert(m, user, data);
       const old = await this.owned(m, user, id, true);
       if (old.archivedAt)
         throw new BadRequestException('Restore the inquiry before editing.');
@@ -505,52 +522,52 @@ export class InquiryManagementService {
         throw new BadRequestException(
           'Handling branch cannot change after creation.',
         );
-      if (old.assignedStaffId !== d.assignedStaffId)
+      if (old.assignedStaffId !== data.assignedStaffId)
         await this.authorize(user, 'assign', true);
-      await this.validate(m, user, d, id);
+      await this.validate(m, user, data, id);
       await m.query(
         `UPDATE inquiries SET customer_id=$2,assigned_staff_id=$3,budget=$4,notes=$5,client_name=$6,client=$7::jsonb,inquiry_date=$8,channel_id=$9,source_id=$10,priority=$11,description=$12,requirements=$13,pax=$14,preferred_start=$15,preferred_end=$16,next_action=$17,updated_by=$18,updated_at=now(),version=version+1 WHERE id=$1`,
         [
           id,
-          d.customerId ?? null,
-          d.assignedStaffId,
-          d.budget ?? null,
-          d.notes ?? '',
-          d.clientName.trim(),
+          data.customerId ?? null,
+          data.assignedStaffId,
+          data.budget ?? null,
+          data.notes ?? '',
+          data.clientName.trim(),
           JSON.stringify({
-            companyName: d.companyName?.trim() || undefined,
-            contactPerson: d.contactPerson?.trim() || undefined,
-            phone: d.phone?.trim() || undefined,
-            email: d.email?.trim() || undefined,
+            companyName: data.companyName?.trim() || undefined,
+            contactPerson: data.contactPerson?.trim() || undefined,
+            phone: data.phone?.trim() || undefined,
+            email: data.email?.trim() || undefined,
           }),
-          d.inquiryDate,
-          d.channelId,
-          d.sourceId ?? null,
-          d.priority,
-          d.description ?? '',
-          d.requirements ?? '',
-          d.pax ?? null,
-          d.preferredStart ?? null,
-          d.preferredEnd ?? null,
-          d.nextAction ?? null,
+          data.inquiryDate,
+          data.channelId,
+          data.sourceId ?? null,
+          data.priority,
+          data.description ?? '',
+          data.requirements ?? '',
+          data.pax ?? null,
+          data.preferredStart ?? null,
+          data.preferredEnd ?? null,
+          data.nextAction ?? null,
           user.userId,
         ],
       );
-      await this.relations(m, id, d);
-      if (old.assignedStaffId !== d.assignedStaffId) {
+      await this.relations(m, id, data);
+      if (old.assignedStaffId !== data.assignedStaffId) {
         await m.query(
           `UPDATE inquiry_tasks SET assigned_staff_id=$2 WHERE inquiry_id=$1 AND status='OPEN'`,
-          [id, d.assignedStaffId],
+          [id, data.assignedStaffId],
         );
         await this.event(m, id, user, 'ASSIGNMENT', 'Inquiry reassigned');
       }
-      if (d.followUpAt)
-        await this.addTask(m, user, id, d.assignedStaffId, {
-          description: d.nextAction?.trim() || 'Follow-up',
-          dueAt: d.followUpAt,
+      if (data.followUpAt)
+        await this.addTask(m, user, id, data.assignedStaffId, {
+          description: data.nextAction?.trim() || 'Follow-up',
+          dueAt: data.followUpAt,
         });
       await this.event(m, id, user, 'UPDATED', 'Inquiry details updated');
-      await this.audit(m, id, d.branchId, user, 'UPDATED');
+      await this.audit(m, id, data.branchId, user, 'UPDATED');
       return id;
     });
     return this.detail(user, key);

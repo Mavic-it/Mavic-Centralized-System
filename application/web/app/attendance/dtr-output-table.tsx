@@ -4,6 +4,14 @@ import { LoadingRows } from "../components/content-loading";
 import { useMemo, useState } from "react";
 import { displayTime, type RecordRow } from "./dtr-client";
 import styles from "./dtr.module.css";
+const attendanceStatusLabel = (status: string) =>
+  status === "OB"
+    ? "Official Business"
+    : status === "WFH"
+      ? "Work from home"
+      : status;
+const attendanceStatusLabels = (statuses: string[]) =>
+  statuses.map(attendanceStatusLabel).join(", ");
 
 export function DtrOutputTable({
   rows,
@@ -210,7 +218,7 @@ export function DtrOutputTable({
                             </span>
                             <small>
                               {c.statuses.length
-                                ? c.statuses.join(", ")
+                                ? attendanceStatusLabels(c.statuses)
                                 : "No exceptions"}
                             </small>
                             <details className={styles.recordDetails}>
@@ -221,7 +229,7 @@ export function DtrOutputTable({
                                   {Math.floor(c.workedMinutes / 60)}h{" "}
                                   {c.workedMinutes % 60}m
                                 </span>
-                                {!!c.officialBusiness?.length&&<span><strong>OB / office punches / attested office</strong>{c.obCreditedMinutes??0} / {c.actualWorkedMinutes??0} / {c.attestedOfficeMinutes??0} min (overlap counted once)</span>}
+                                {!!c.officialBusiness?.length&&<span><strong>Official Business / office punches / attested office</strong>{c.obCreditedMinutes??0} / {c.actualWorkedMinutes??0} / {c.attestedOfficeMinutes??0} min (overlap counted once)</span>}
                                 <span>
                                   <strong>Approved OT</strong>
                                   {c.approvedOtMinutes} min
@@ -300,7 +308,7 @@ export function DtrOutputTable({
                           className={styles.statusPill}
                           data-warning={!c.payrollReady}
                         >
-                          {c.statuses.join(", ")}
+                          {attendanceStatusLabels(c.statuses)}
                         </span>
                         <small>
                           {preview
@@ -318,7 +326,7 @@ export function DtrOutputTable({
                           <button
                             type="button"
                             className={styles.button}
-                            aria-label={`DTR review for ${row.employeeName} on ${row.workDate}`}
+                            aria-label={`Attendance record review for ${row.employeeName} on ${row.workDate}`}
                             onClick={() => onReview(row)}
                           >
                             {preview ? "Change day / remarks" : "Review / edit"}

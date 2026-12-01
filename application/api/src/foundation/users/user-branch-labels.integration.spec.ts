@@ -13,7 +13,9 @@ describe.runIf(process.env.ADMIN_BRANCH_DB_TEST === 'true')('account branch acce
     try {
       await runner.query(`
         CREATE TEMP TABLE users (LIKE public.users INCLUDING DEFAULTS) ON COMMIT DROP;
+        CREATE TEMP TABLE companies (LIKE public.companies INCLUDING DEFAULTS) ON COMMIT DROP;
         CREATE TEMP TABLE branches (LIKE public.branches INCLUDING DEFAULTS) ON COMMIT DROP;
+        CREATE TEMP TABLE user_company_access (LIKE public.user_company_access INCLUDING DEFAULTS) ON COMMIT DROP;
         CREATE TEMP TABLE user_branch_access (LIKE public.user_branch_access INCLUDING DEFAULTS) ON COMMIT DROP;
         CREATE TEMP VIEW employee_branch_access AS SELECT user_id,mode,branch_ids FROM user_branch_access;
         CREATE TEMP TABLE employee_profile_pictures (LIKE public.employee_profile_pictures INCLUDING DEFAULTS) ON COMMIT DROP;
@@ -21,11 +23,15 @@ describe.runIf(process.env.ADMIN_BRANCH_DB_TEST === 'true')('account branch acce
           ('manager','Manager','manager@example.invalid','BRANCH_MANAGER','ACTIVE',NULL),
           ('hr','HR','hr@example.invalid','HR_ADMIN','ACTIVE','a'),
           ('employee','Employee','employee@example.invalid','EMPLOYEE','ACTIVE','a');
-        INSERT INTO branches(id,code,name,status,is_active,manager_user_id) VALUES
-          ('a','A','Branch A','ACTIVE',true,'manager'),
-          ('b','B','Branch B','ACTIVE',true,'manager'),
-          ('c','C','Branch C','ACTIVE',true,NULL),
-          ('inactive','I','Inactive','INACTIVE',false,'manager');
+        INSERT INTO companies(id,code,name) VALUES ('first-company','FIRST','First'),('other-company','OTHER','Other');
+        INSERT INTO branches(id,code,name,status,is_active,manager_user_id,company_id) VALUES
+          ('a','A','Branch A','ACTIVE',true,'manager','first-company'),
+          ('b','B','Branch B','ACTIVE',true,'manager','first-company'),
+          ('c','C','Branch C','ACTIVE',true,NULL,'first-company'),
+          ('d','D','Branch D','ACTIVE',true,NULL,'other-company'),
+          ('inactive','I','Inactive','INACTIVE',false,'manager','first-company');
+        INSERT INTO user_company_access(user_id,company_id) VALUES
+          ('manager','first-company'),('hr','first-company'),('employee','first-company');
         INSERT INTO user_branch_access(user_id,mode,branch_ids,updated_by) VALUES ('hr','ALL','{}','hr'),('employee','ALL','{}','hr');
       `);
       const users = new UserService({ query: runner.manager.query.bind(runner.manager) } as DataSource);
@@ -33,6 +39,7 @@ describe.runIf(process.env.ADMIN_BRANCH_DB_TEST === 'true')('account branch acce
       expect(accounts.find(account => account.id === 'manager')).toMatchObject({ branchId: null, branchAccessMode: 'ASSIGNED', accessibleBranches: [{ id: 'a', name: 'Branch A' }, { id: 'b', name: 'Branch B' }] });
       expect(accounts.find(account => account.id === 'hr')).toMatchObject({ branchId: 'a', branchAccessMode: 'ALL' });
       expect(accounts.find(account => account.id === 'hr')?.accessibleBranches).toHaveLength(3);
+      expect(accounts.flatMap(account => account.accessibleBranches ?? []).map(branch => branch.id)).not.toContain('d');
       expect(accounts.find(account => account.id === 'employee')?.branchAccessMode).toBe('ASSIGNED');
       expect(accounts.find(account => account.id === 'employee')?.accessibleBranches).toEqual([{ id: 'a', name: 'Branch A' }]);
       await runner.query(`INSERT INTO user_branch_access(user_id,mode,branch_ids,updated_by) VALUES ('manager','SELECTED',ARRAY['c'],'hr')`);

@@ -6,8 +6,18 @@ import type { AuthenticatedRequest } from '../foundation/auth/auth.context.js';
 import { AUTH_PERMISSION_KEY } from '../foundation/auth/auth.decorators.js';
 import { AuthorizationService } from './authorization/authorization.service.js';
 import type { DataSource } from 'typeorm';
+import type { EffectiveModuleService } from '../foundation/permissions/effective-module.service.js';
 
 describe('MSPACES auth guard', () => {
+  it('blocks a module when its company availability is denied, including for Super Admin', async () => {
+    const guard = new AuthGuard(new Reflector(), new AuthorizationService(),
+      { query: async () => [] } as unknown as DataSource,
+      { effectiveScope: async () => [] } as unknown as EffectiveModuleService);
+    await expect(guard.canActivate(createContext({
+      path: '/reservations', method: 'GET',
+      user: { userId: 'super', email: 'super@example.invalid', role: 'SUPER_ADMIN', branchId: 'branch-1', branchIds: ['branch-1'] },
+    }) as any)).rejects.toThrow('Module unavailable for the selected branch');
+  });
   const createContext = (
     request: Partial<AuthenticatedRequest>,
     metadata?: unknown,

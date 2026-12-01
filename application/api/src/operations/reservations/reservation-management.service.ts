@@ -222,6 +222,10 @@ export class ReservationManagementService {
     return this.db.transaction(async (m) => {
       if (d.inquiryId) {
         const inquiry = await inquiries.owned(m,user,d.inquiryId,true);
+        const [sameCompany] = await m.query<Array<{ id: string }>>(`SELECT source.id FROM branches source
+          JOIN branches destination ON destination.id=$2 AND destination.company_id=source.company_id
+          WHERE source.id=$1 AND source.company_id IS NOT NULL`, [inquiry.branchId,d.branchId]);
+        if (!sameCompany) throw new BadRequestException('The inquiry and reservation branch must belong to the same company.');
         const [linked] = await m.query<{id:string}[]>(`SELECT id FROM reservations WHERE inquiry_id=$1 AND inquiry_request_key=$2`,[d.inquiryId,d.inquiryRequestKey]);
         if (linked) return this.record(m,user,linked.id);
         if (inquiry.archivedAt || ['LOST','CLOSED','CONVERTED','NEEDS_REVIEW'].includes(inquiry.status)) throw new BadRequestException('Reopen and resolve this inquiry before converting.');

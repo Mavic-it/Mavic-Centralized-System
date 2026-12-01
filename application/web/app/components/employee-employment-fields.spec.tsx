@@ -7,7 +7,7 @@ describe("Employment fields", () => {
   it("offers the four default types with an empty selection for new records", () => {
     const html = renderToStaticMarkup(<EmployeeEmploymentFields />);
     for (const label of [
-      "Provisionary",
+      "Probationary",
       "Regular",
       "Project based",
       "Contractual",
@@ -17,7 +17,7 @@ describe("Employment fields", () => {
     expect(html).not.toContain('value="FULL_TIME"');
     expect(html).not.toContain('name="probationEndDate"');
   });
-  it("shows both required provisionary dates and retains a saved date", () => {
+  it("shows both required probation dates and retains a saved date", () => {
     const html = renderToStaticMarkup(
       <EmployeeEmploymentFields
         initialType="PROBATIONARY"
@@ -34,7 +34,7 @@ describe("Employment fields", () => {
     expect(evaluationDate).toContain('required=""');
     expect(evaluationDate).toContain('value="2027-04-15"');
   });
-  it("keeps historical types selected and sends dates only for provisionary creation", () => {
+  it("keeps historical types selected and sends dates only for probationary creation", () => {
     expect(
       renderToStaticMarkup(
         <EmployeeEmploymentFields initialType="FULL_TIME" />,

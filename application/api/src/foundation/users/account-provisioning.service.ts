@@ -40,15 +40,30 @@ export class AccountProvisioningService {
       throw new ForbiddenException(
         'Only a Super Admin can create another Super Admin account.',
       );
+    let allowedBranches: string[] | undefined;
+    if (actor.role === 'IT_ADMIN') {
+      const access = await this.auth.getBranchAccess(actor.userId);
+      allowedBranches = access.branches.map(branch => branch.id);
+      if (!input.branchId || !allowedBranches.includes(input.branchId))
+        throw new ForbiddenException('Account company access denied.');
+    }
     const password = generateTemporaryPassword();
-    const account = await this.users.createAccount({
-      ...input,
-      passwordHash: this.auth.hashPassword(password),
-      actorId: actor.userId,
-      temporaryPasswordExpiresAt: new Date(
-        Date.now() + this.email.temporaryPasswordHours * 3_600_000,
-      ),
-    });
+    let account: Awaited<ReturnType<UserService['createAccount']>>;
+    try {
+      account = await this.users.createAccount({
+        ...input,
+        passwordHash: this.auth.hashPassword(password),
+        actorId: actor.userId,
+        allowedBranchIds: allowedBranches,
+        temporaryPasswordExpiresAt: new Date(
+          Date.now() + this.email.temporaryPasswordHours * 3_600_000,
+        ),
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Account company access denied.')
+        throw new ForbiddenException(error.message);
+      throw error;
+    }
     return this.deliver(account.id, actor, password);
   }
 
@@ -74,6 +89,9 @@ export class AccountProvisioningService {
     initialPassword?: string,
   ) {
     const password = initialPassword ?? generateTemporaryPassword();
+    const allowedBranches = actor.role === 'IT_ADMIN'
+      ? (await this.auth.getBranchAccess(actor.userId)).branches.map(branch => branch.id)
+      : undefined;
     const attemptId = randomUUID();
     const expiresAt = new Date(
       Date.now() + this.email.temporaryPasswordHours * 3_600_000,
@@ -89,6 +107,8 @@ export class AccountProvisioningService {
       },
       (target): asserts target is DeliveryAccount => {
         if (!target) throw new BadRequestException('User account not found.');
+        if (allowedBranches && (!target.branchId || !allowedBranches.includes(target.branchId)))
+          throw new ForbiddenException('Account company access denied.');
         if (target.id === actor.userId)
           throw new ForbiddenException(
             'Another authorized administrator must manage your credentials.',

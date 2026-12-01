@@ -1,11 +1,13 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OverviewReport } from './overview';
 import { AnalyticsFilters } from './filters';
 import { chartOptions, OverviewChart, statusTotals } from './overview-charts';
 import { Trend, trendValues } from './charts';
 import type { AnalyticsContext, Filters, Panel } from './contracts';
+
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 
 const rows: Panel['rows'] = [
   { period: '2026-11-01', branchId: 'a', branch: 'A', status: 'PENDING', count: 3, amount: 0, attention: 3 },
@@ -125,7 +127,7 @@ describe('compact overview', () => {
   it('shows actual status-by-period counts in stacked columns', () => {
     const html = renderToStaticMarkup(<OverviewChart panel={reservations} view="stacked" selectedStatus="" onStatus={() => {}} />);
     expect(html).toContain('Status counts by period chart');
-    expect(html).toContain('2026-11-01: 3 pending');
-    expect(html).toContain('2026-11-02: 4 confirmed');
+    expect(html).toContain('Nov 1, 2026: 3 pending');
+    expect(html).toContain('Nov 2, 2026: 4 confirmed');
   });
 });

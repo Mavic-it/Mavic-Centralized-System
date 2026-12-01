@@ -55,7 +55,7 @@ function DiscardDraftModal({
         </p>
         <p>
           This only clears an unfinished draft. It does not cancel a submitted
-          reservation.
+          booking.
         </p>
       </div>
       <div className="policy-modal-footer">

@@ -3,7 +3,7 @@ import { forwardApiResponse } from "../proxy-response";
 
 export async function proxyBranchContext(
   request: NextRequest,
-  path: "branch" | "branches",
+  path: "branch" | "branches" | "workspaces",
 ) {
   let body: string | undefined;
   if (request.method === "POST") {

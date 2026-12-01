@@ -84,6 +84,8 @@ The review corrected ORM update-result handling (repeated task completion), stal
 
 Run the API and web builds with the existing Bun scripts. The API discovers compiled migrations under `dist/database/migrations`; review **all** pending migrations before enabling the repository's `DB_MIGRATIONS_RUN` option in a local/staging environment. Other unrelated migrations already present in the working tree must not be applied implicitly. This work does not deploy or reset any database.
 
+Migration `1795910404000-InquiryReferenceFunctionRepair` restores the inquiry reference sequence and `next_inquiry_reference()` function, and advances the sequence past any numeric references already stored. For the local database only, build the API and run `node application/api/scripts/migrate-inquiry-reference-repair.mjs --apply` from the repository root. The targeted script applies no other pending migrations and refuses non-local database hosts. Other environments must apply this migration through the reviewed deployment process before inquiry creation is used.
+
 For focused database tests, use PowerShell from the repository root:
 
 ```powershell

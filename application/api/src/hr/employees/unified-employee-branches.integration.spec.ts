@@ -30,7 +30,9 @@ describe.runIf(process.env.ADMIN_BRANCH_DB_TEST === 'true')(
       try {
         await runner.query(`
         CREATE TEMP SEQUENCE employee_number_seq;
-        CREATE TEMP TABLE branches(id text PRIMARY KEY,name text,status text,manager_user_id text) ON COMMIT DROP;
+        CREATE TEMP TABLE companies(id text PRIMARY KEY,status text) ON COMMIT DROP;
+        CREATE TEMP TABLE branches(id text PRIMARY KEY,name text,status text,manager_user_id text,company_id text,is_active boolean DEFAULT true) ON COMMIT DROP;
+        CREATE TEMP TABLE user_company_access(user_id text,company_id text,created_by text,PRIMARY KEY(user_id,company_id)) ON COMMIT DROP;
         CREATE TEMP TABLE departments(id text PRIMARY KEY,name text,branch_id text) ON COMMIT DROP;
         CREATE TEMP TABLE employee_positions(LIKE public.employee_positions INCLUDING ALL) ON COMMIT DROP;
         CREATE TEMP TABLE employees(LIKE public.employees INCLUDING ALL) ON COMMIT DROP;
@@ -40,9 +42,11 @@ describe.runIf(process.env.ADMIN_BRANCH_DB_TEST === 'true')(
         CREATE TEMP TABLE users(LIKE public.users INCLUDING DEFAULTS) ON COMMIT DROP;
         CREATE TEMP TABLE user_branch_access(LIKE public.user_branch_access INCLUDING ALL) ON COMMIT DROP;
         CREATE TEMP TABLE audit_logs(id text,user_id text,branch_id text,action text,resource text,details jsonb,created_at timestamptz) ON COMMIT DROP;
-        INSERT INTO branches VALUES ('makati','Makati','ACTIVE',NULL),('ortigas','Ortigas','ACTIVE',NULL),('closed','Closed','INACTIVE',NULL);
+        INSERT INTO companies VALUES ('mspaces','ACTIVE');
+        INSERT INTO branches(id,name,status,manager_user_id,company_id) VALUES ('makati','Makati','ACTIVE',NULL,'mspaces'),('ortigas','Ortigas','ACTIVE',NULL,'mspaces'),('closed','Closed','INACTIVE',NULL,'mspaces');
         INSERT INTO departments VALUES ('operations','Operations','makati'),('operations-o','Operations','ortigas');
         INSERT INTO users(id,name,email,employee_id,role,branch_id,status) VALUES ('admin','Admin','admin@example.invalid',NULL,'SUPER_ADMIN',NULL,'ACTIVE');
+        INSERT INTO user_company_access VALUES ('manager','mspaces','admin');
       `);
         const scoped = {
           query: runner.manager.query.bind(runner.manager),
@@ -188,7 +192,10 @@ describe.runIf(process.env.ADMIN_BRANCH_DB_TEST === 'true')(
           { mode: 'ASSIGNED', branchIds: [] },
           'admin',
         );
-        expect((await auth.validateWorkspaceSession(token)).payload?.branchIds).toEqual(['makati']);
+        expect(await auth.validateWorkspaceSession(token)).toMatchObject({
+          valid: false,
+          reason: 'session_branch_access_removed',
+        });
         await branches.saveAdminBranchAccess(
           'manager',
           { mode: 'ALL', branchIds: [] },
@@ -198,7 +205,11 @@ describe.runIf(process.env.ADMIN_BRANCH_DB_TEST === 'true')(
           (await employees.findById(employee.id))?.employment,
         ).toMatchObject({ allWorkBranches: true, workBranchIds: [] });
         await runner.query(
-          "INSERT INTO branches VALUES ('future','Future','ACTIVE',NULL)",
+          "INSERT INTO branches(id,name,status,manager_user_id,company_id) VALUES ('future','Future','ACTIVE',NULL,'mspaces')",
+        );
+        await runner.query("INSERT INTO companies VALUES ('other','ACTIVE')");
+        await runner.query(
+          "INSERT INTO branches(id,name,status,manager_user_id,company_id) VALUES ('other-branch','Other','ACTIVE',NULL,'other')",
         );
         expect(
           (
@@ -209,6 +220,15 @@ describe.runIf(process.env.ADMIN_BRANCH_DB_TEST === 'true')(
             )
           ).map((b) => b.id),
         ).toContain('future');
+        expect(
+          (
+            await branches.listAccessibleBranches(
+              'manager',
+              'makati',
+              'BRANCH_MANAGER',
+            )
+          ).map((b) => b.id),
+        ).not.toContain('other-branch');
         await expect(
           employees.updateEmployee(
             employee.id,

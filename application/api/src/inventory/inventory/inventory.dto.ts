@@ -39,7 +39,8 @@ export class UpdateInventoryCategoryDto {
 
 export class CreateInventoryItemDto {
   @IsString() @Length(1, 200) name!: string;
-  @IsString() @Length(1, 100) sku!: string;
+  // Older clients may still send a preview; the service always assigns the final SKU.
+  @IsOptional() @IsString() @Length(1, 100) sku?: string;
   @IsOptional() @IsString() @Length(0, 5000) description?: string;
   @IsString() @Length(1, 100) categoryId!: string;
   @IsString() @IsIn([...INVENTORY_ITEM_TYPES]) itemType!: typeof INVENTORY_ITEM_TYPES[number];

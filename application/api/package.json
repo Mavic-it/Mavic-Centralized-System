@@ -14,6 +14,7 @@
     "start:dev": "nest start --watch --path tsconfig.dev.json",
     "start:debug": "nest start --debug --watch --path tsconfig.dev.json",
     "start:prod": "node dist/main.js",
+    "db:migrate:company-foundation": "node scripts/migrate-company-foundation.mjs",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",

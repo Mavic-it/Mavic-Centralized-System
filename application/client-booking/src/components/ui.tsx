@@ -30,7 +30,7 @@ export function Field({
 export function Steps({ current }: { current: number }) {
   return (
     <ol className="steps" aria-label="Booking progress">
-      {["Choose a space", "Booking details", "Review", "Payment / status"].map(
+      {["Choose a space", "Booking details", "Review", "Payment and status"].map(
         (label, index) => (
           <li
             key={label}

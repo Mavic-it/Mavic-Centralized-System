@@ -91,7 +91,7 @@ describe('module access service',()=>{
   it('lets IT Admin change modules where their own effective access is Edit, but not others',async()=>{
     let targetEffect: 'VIEW'|'EDIT'|'DENY'|null = null;
     const manager={query:vi.fn(async(sql:string,params?:unknown[])=>{
-      if(sql.includes('SELECT role,status')) return [{role:'EMPLOYEE',status:'ACTIVE'}];
+      if(sql.includes('SELECT role,status')) return [{role:'EMPLOYEE',status:'ACTIVE',branchId:'branch-a'}];
       if(sql.includes('SELECT effect FROM user_module_permissions')) return targetEffect?[{effect:targetEffect}]:[];
       if(sql.includes('INSERT INTO user_module_permissions')) targetEffect=params?.[2] as typeof targetEffect;
       return [];
@@ -116,7 +116,7 @@ describe('module access service',()=>{
 
   it('applies delegated IT Admin bulk changes transactionally and rejects out-of-authority modules',async()=>{
     const managerQuery=vi.fn(async(sql:string,params?:unknown[])=>{
-      if(sql.includes('SELECT id,status')) return [{id:'target',status:'ACTIVE'}];
+      if(sql.includes('SELECT id,status')) return [{id:'target',status:'ACTIVE',role:'EMPLOYEE',branchId:'branch-a'}];
       return [];
     });
     const dataSource={
@@ -145,6 +145,36 @@ describe('module access service',()=>{
     const service=new ModuleAccessService({query} as unknown as DataSource);
     await expect(service.update('target',['hr.employees'],'ALLOW',actor('SUPER_ADMIN','target'))).rejects.toThrow(ForbiddenException);
     await expect(service.effective('target',actor('IT_ADMIN'))).rejects.toThrow(ForbiddenException);
+  });
+  it('denies IT Admin access to branchless accounts and does not treat a legacy all-branches flag as global', async () => {
+    const query = vi.fn(async (sql: string) => sql.includes('FROM users')
+      ? [{ id: 'branchless', name: 'Branchless', email: 'branchless@example.test', role: 'IT_ADMIN', employeeId: null, branchId: null, status: 'ACTIVE' }]
+      : []);
+    const service = new ModuleAccessService({ query } as unknown as DataSource);
+    await expect(service.effective('branchless', actor('IT_ADMIN'))).rejects.toThrow('Account branch access denied');
+    await expect(service.bulk(['branchless'], 'work.tasks', 'DENY', actor('IT_ADMIN')))
+      .rejects.toThrow('Account branch access denied');
+    await expect(service.effective('branchless', { ...actor('IT_ADMIN'), branchIds: undefined, branchId: null, allBranches: true }))
+      .rejects.toThrow('Account branch access denied');
+  });
+  it('rechecks IT Admin scope after locking direct and bulk permission targets', async () => {
+    const managerQuery = vi.fn(async (sql: string) => {
+      if (sql.includes('SELECT role,status')) return [{ role: 'EMPLOYEE', status: 'ACTIVE', branchId: 'branch-b' }];
+      if (sql.includes('SELECT id,status')) return [{ id: 'target', role: 'EMPLOYEE', status: 'ACTIVE', branchId: 'branch-b' }];
+      return [];
+    });
+    const dataSource = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => sql.includes('FROM users')
+        ? [{ id: params?.[0], name: 'Account', email: 'account@example.test', role: params?.[0] === 'actor' ? 'IT_ADMIN' : 'EMPLOYEE', employeeId: 'e1', branchId: 'branch-a', status: 'ACTIVE' }]
+        : []),
+      transaction: vi.fn(async (work: (value: { query: typeof managerQuery }) => Promise<unknown>) => work({ query: managerQuery })),
+    };
+    const service = new ModuleAccessService(dataSource as unknown as DataSource);
+    await expect(service.update('target', ['work.tasks'], 'DENY', actor('IT_ADMIN')))
+      .rejects.toThrow('Account branch access denied');
+    await expect(service.bulk(['target'], 'work.tasks', 'DENY', actor('IT_ADMIN')))
+      .rejects.toThrow('Account branch access denied');
+    expect(managerQuery.mock.calls.some(([sql]) => sql.includes('INSERT INTO user_module_permissions'))).toBe(false);
   });
 
   it('does not let even a Super Admin override critical administrator permissions',async()=>{

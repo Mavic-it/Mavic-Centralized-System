@@ -10,6 +10,7 @@ import { RealtimeQueryProvider } from "../components/realtime-query-provider";
 import { Modal } from "../components/ui/modal";
 import { notifySuccess } from "../lib/notifications";
 import { randomUuid } from "../lib/random-uuid";
+import { replaceWorkspaceSearchParams } from "../lib/replace-workspace-search-params";
 import { useConfirmation } from "../components/ui/confirmation-provider";
 import {
   actions,
@@ -122,7 +123,7 @@ function Content({ kind }: { kind: Kind }) {
     setSelected(recordLink);
   }
   const queueLink = search.get("queue") ?? "reports";
-  const [queue, setQueue] = useState(queueLink);
+  const [queue, setQueueState] = useState(queueLink);
   const [seenQueue, setSeenQueue] = useState(queueLink);
   const [filterSearch, setFilterSearch] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
@@ -131,20 +132,46 @@ function Content({ kind }: { kind: Kind }) {
   const [from, setFrom] = useState(""),
     [to, setTo] = useState("");
   const [creating, setCreating] = useState(search.get("create") === "1"),
-    [status, setStatus] = useState(search.get("status") ?? ""),
-    [view, setView] = useState(search.get("view") ?? "team"),
+    [status, setStatusState] = useState(search.get("status") ?? ""),
+    [view, setViewState] = useState(() =>
+      ["team", "mine"].includes(search.get("view") ?? "")
+        ? search.get("view")!
+        : "team",
+    ),
     [page, setPage] = useState(1);
+  function setQueue(nextQueue: string) {
+    setQueueState(nextQueue);
+    replaceWorkspaceSearchParams({
+      queue: nextQueue === "reports" ? null : nextQueue,
+      status: null,
+    });
+  }
+  function setStatus(nextStatus: string) {
+    setStatusState(nextStatus);
+    replaceWorkspaceSearchParams({ status: nextStatus || null });
+  }
+  function selectRecord(id: string | null) {
+    setSelected(id);
+    replaceWorkspaceSearchParams({ record: id });
+  }
+  function setView(nextView: string) {
+    const safeView = nextView === "mine" ? "mine" : "team";
+    setViewState(safeView);
+    replaceWorkspaceSearchParams({
+      view: safeView === "team" ? null : safeView,
+    });
+  }
   if (seenQueue !== queueLink) {
     setSeenQueue(queueLink);
-    setQueue(queueLink);
-    setStatus("");
+    setQueueState(queueLink);
+    setStatusState("");
     setPage(1);
   }
   const statusLink = search.get("status") ?? "";
   const [seenStatusLink, setSeenStatusLink] = useState(statusLink);
   if (seenStatusLink !== statusLink) {
     setSeenStatusLink(statusLink);
-    setStatus(statusLink);
+    setStatusState(statusLink);
     setPage(1);
   }
   const context = useQuery({
@@ -352,7 +379,7 @@ function Content({ kind }: { kind: Kind }) {
             loading={context.isPending || rows.isPending}
             busy={rows.isFetching}
             onRefresh={() => void rows.refetch()}
-            onOpen={setSelected}
+            onOpen={selectRecord}
             error={
               rows.isError ? (
                 <Failure error={rows.error} retry={() => void rows.refetch()} />
@@ -433,7 +460,7 @@ function Content({ kind }: { kind: Kind }) {
           onClose={() => setCreating(false)}
           onCreated={(id) => {
             setCreating(false);
-            setSelected(id);
+            selectRecord(id);
           }}
         />
       )}
@@ -444,7 +471,7 @@ function Content({ kind }: { kind: Kind }) {
           kind={kind}
           id={selected}
           context={c}
-          onClose={() => setSelected(null)}
+          onClose={() => selectRecord(null)}
         />
       )}
     </div>

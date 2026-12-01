@@ -6,9 +6,17 @@ import { pageGuides } from "../components/page-help";
 import { InquirySettings } from "./inquiry-settings";
 import { InquiryList } from "./inquiry-list";
 import { InquiryAnalytics } from "./inquiry-analytics";
-import { InquiryForm } from "./inquiry-form";
+import {
+  InquiryForm,
+  inquiryFormSaveErrorMessage,
+} from "./inquiry-form";
 import { validateInquiryResponse } from "./contracts";
-import { inquiryApi, type Metadata, type Inquiry } from "./types";
+import {
+  InquiryApiError,
+  inquiryApi,
+  type Metadata,
+  type Inquiry,
+} from "./types";
 const metadata: Metadata = {
   branches: [{ id: "a", name: "Branch A" }],
   staff: [],
@@ -70,6 +78,21 @@ describe("Inquiry presentation and API boundaries", () => {
     expect(html).toContain(">Cancel</button>");
     expect(html).toContain(">Save inquiry</button>");
     expect(html).toContain('aria-labelledby="services-label"');
+  });
+  it("keeps server failures safe and recoverable in the inquiry form", () => {
+    expect(
+      inquiryFormSaveErrorMessage(
+        new InquiryApiError("Internal server error", 500),
+      ),
+    ).toBe(
+      "We couldn't save this inquiry right now. Your entries are still here. Please try again shortly.",
+    );
+    expect(
+      inquiryFormSaveErrorMessage(new InquiryApiError("Branch denied", 403)),
+    ).toBe("Branch denied");
+    expect(
+      inquiryFormSaveErrorMessage(new InquiryApiError("Unauthorized", 401)),
+    ).toContain("Sign in again");
   });
   it("provides contextual help steps for every inquiry tab", () => {
     for (const path of [
@@ -169,12 +192,12 @@ describe("Inquiry presentation and API boundaries", () => {
     expect(html).toContain("Legacy Reserved");
     expect(html).not.toContain('type="checkbox"');
   });
-  it("provides keyboard-native buttons for Kanban records", () => {
+  it("provides keyboard-native buttons for inquiry cards", () => {
     const html = renderToStaticMarkup(
       <InquiryList
         data={{ items: [record], total: 1, page: 1, pageSize: 20 }}
         meta={metadata}
-        view="kanban"
+        view="cards"
         onOpen={() => {}}
         selected={[]}
         onSelect={() => {}}
@@ -183,7 +206,7 @@ describe("Inquiry presentation and API boundaries", () => {
       />,
     );
     expect(html).toContain("<button");
-    expect(html).toContain("Board shows this page");
+    expect(html).toContain("Cards show this page");
     expect(html).not.toContain("draggable");
   });
   it("handles empty report denominators without NaN and links drill-down to the active metric", () => {
@@ -238,8 +261,12 @@ describe("Inquiry presentation and API boundaries", () => {
           ),
         ),
     );
-    await expect(inquiryApi("/a/action", { status: "LOST" })).rejects.toThrow(
-      "Branch denied. Invalid assignment",
-    );
+    await expect(
+      inquiryApi("/a/action", { status: "LOST" }),
+    ).rejects.toMatchObject({
+      name: "InquiryApiError",
+      message: "Branch denied. Invalid assignment",
+      status: 403,
+    });
   });
 });

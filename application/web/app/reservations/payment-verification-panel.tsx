@@ -1,12 +1,18 @@
 "use client";
 import { FormLayout } from "@/app/components/ui/form-layout";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { QueryClient, useQuery } from "@tanstack/react-query";
 import { LoadingRows } from "../components/content-loading";
 import { RequiredMark } from "../components/required-mark";
 import { Skeleton } from "../components/loading-ui";
 import Link from "next/link";
+import Image from "next/image";
 import { Modal } from "../components/ui/modal";
 import { reservationRequest, qs } from "./types";
+import { RealtimeQueryProvider } from "../components/realtime-query-provider";
+import { replaceWorkspaceSearchParams } from "../lib/replace-workspace-search-params";
+import { scheduleDebouncedSearch } from "../lib/schedule-debounced-search";
 import {
   paymentDate,
   paymentMoney,
@@ -25,6 +31,18 @@ const checks = [
   "Transaction not allocated to another reservation",
 ];
 export function PaymentVerificationPanel({ branchId }: { branchId: string }) {
+  const [client] = useState(() => new QueryClient());
+
+  return (
+    <RealtimeQueryProvider client={client}>
+      <PaymentVerificationContent branchId={branchId} />
+    </RealtimeQueryProvider>
+  );
+}
+
+function PaymentVerificationContent({ branchId }: { branchId: string }) {
+  const searchParams = useSearchParams();
+  const paymentId = searchParams.get("paymentId");
   const [rows, setRows] = useState<PaymentQueueRow[]>([]),
     [caps, setCaps] = useState<PaymentCapabilities | null>(null),
     [loading, setLoading] = useState(true),
@@ -38,9 +56,77 @@ export function PaymentVerificationPanel({ branchId }: { branchId: string }) {
     [from, setFrom] = useState(""),
     [to, setTo] = useState(""),
     [page, setPage] = useState(1);
-  const [detail, setDetail] = useState<PaymentDetail | null>(null),
-    [action, setAction] = useState(""),
+  const [action, setAction] = useState(""),
     [checked, setChecked] = useState<boolean[]>(checks.map(() => false));
+  const detailQuery = useQuery({
+    queryKey: ["reservation-payment-verification", paymentId],
+    queryFn: () =>
+      reservationRequest<PaymentDetail>(
+        `/payment-verifications/${encodeURIComponent(paymentId!)}`,
+      ),
+    enabled: Boolean(paymentId),
+    retry: false,
+  });
+  const detail = detailQuery.data ?? null;
+  const detailId = detail?.id ?? null;
+  const [proofOpen, setProofOpen] = useState(false);
+  const [proofAsset, setProofAsset] = useState<{
+    url: string;
+    mime: string;
+  } | null>(null);
+  const [proofLoading, setProofLoading] = useState(false);
+  const [proofError, setProofError] = useState("");
+  const [proofAttempt, setProofAttempt] = useState(0);
+  useEffect(() => {
+    if (!proofOpen || !detailId) return;
+    const controller = new AbortController();
+    let active = true;
+    fetch(
+      `/api/reservations/payment-verifications/${encodeURIComponent(detailId)}/proof`,
+      {
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: controller.signal,
+      },
+    )
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Unable to load the private proof.");
+        const blob = await response.blob();
+        const mime = (response.headers.get("content-type") ?? blob.type)
+          .split(";")[0]
+          .trim()
+          .toLowerCase();
+        if (!["image/jpeg", "image/png", "application/pdf"].includes(mime))
+          throw new Error("This proof file type cannot be previewed here.");
+        return { blob, mime };
+      })
+      .then(({ blob, mime }) => {
+        const url = URL.createObjectURL(blob);
+        if (active) setProofAsset({ url, mime });
+        else URL.revokeObjectURL(url);
+      })
+      .catch((cause: unknown) => {
+        if (!active || controller.signal.aborted) return;
+        setProofError(
+          cause instanceof Error
+            ? cause.message
+            : "Unable to load the private proof.",
+        );
+      })
+      .finally(() => {
+        if (active) setProofLoading(false);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [detailId, proofAttempt, proofOpen]);
+  useEffect(
+    () => () => {
+      if (proofAsset) URL.revokeObjectURL(proofAsset.url);
+    },
+    [proofAsset],
+  );
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -71,18 +157,39 @@ export function PaymentVerificationPanel({ branchId }: { branchId: string }) {
       clearInterval(timer);
     };
   }, [load]);
-  async function open(id: string) {
-    setBusy(true);
+  useEffect(() => {
+    return scheduleDebouncedSearch(search, query, (nextQuery) => {
+      setQuery(nextQuery);
+      setPage(1);
+    });
+  }, [query, search]);
+  function open(id: string) {
+    setAction("");
     setError("");
-    try {
-      setDetail(
-        await reservationRequest<PaymentDetail>(`/payment-verifications/${id}`),
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to load submission.");
-    } finally {
-      setBusy(false);
-    }
+    replaceWorkspaceSearchParams({ paymentId: id });
+  }
+  function closeDetail() {
+    closeProof();
+    replaceWorkspaceSearchParams({ paymentId: null });
+    setAction("");
+  }
+  function closeProof() {
+    setProofOpen(false);
+    setProofAsset(null);
+    setProofLoading(false);
+    setProofError("");
+  }
+  function openProof() {
+    setProofAsset(null);
+    setProofError("");
+    setProofLoading(true);
+    setProofOpen(true);
+  }
+  function retryProof() {
+    setProofAsset(null);
+    setProofError("");
+    setProofLoading(true);
+    setProofAttempt((attempt) => attempt + 1);
   }
   async function decide(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -141,80 +248,96 @@ export function PaymentVerificationPanel({ branchId }: { branchId: string }) {
       </div>
       <FormLayout
         className={s.filters}
+        aria-label="Filter payment submissions"
         onSubmit={(e) => {
           e.preventDefault();
-          setQuery(search);
+          setQuery(search.trim());
           setPage(1);
         }}
       >
-        <label>
-          Status
-          <select
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All statuses</option>
-            {[
-              "AWAITING_VERIFICATION",
-              "VERIFIED",
-              "REJECTED",
-              "RESUBMISSION_REQUESTED",
-              "REFUNDED",
-            ].map((v) => (
-              <option key={v} value={v}>
-                {label(v)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Method
-          <select
-            value={method}
-            onChange={(e) => {
-              setMethod(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All methods</option>
-            <option value="BANK_TRANSFER">Bank Transfer</option>
-            <option value="GCASH">GCash</option>
-          </select>
-        </label>
-        <label>
-          Submitted from
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => {
-              setFrom(e.target.value);
-              setPage(1);
-            }}
-          />
-        </label>
-        <label>
-          Submitted through
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => {
-              setTo(e.target.value);
-              setPage(1);
-            }}
-          />
-        </label>
-        <label>
-          Customer / reservation
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            maxLength={200}
-          />
-        </label>
-        <button>Search</button>
+        <div
+          className={s.filterGrid}
+          data-form-grid="custom"
+          data-form-span="full"
+        >
+          <label>
+            Status
+            <select
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All statuses</option>
+              {[
+                "AWAITING_VERIFICATION",
+                "VERIFIED",
+                "REJECTED",
+                "RESUBMISSION_REQUESTED",
+                "REFUNDED",
+              ].map((v) => (
+                <option key={v} value={v}>
+                  {label(v)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Method
+            <select
+              value={method}
+              onChange={(e) => {
+                setMethod(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All methods</option>
+              <option value="BANK_TRANSFER">Bank Transfer</option>
+              <option value="GCASH">GCash</option>
+            </select>
+          </label>
+          <label>
+            Submitted from
+            <input
+              type="date"
+              value={from}
+              onChange={(e) => {
+                setFrom(e.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+          <label>
+            Submitted through
+            <input
+              type="date"
+              value={to}
+              onChange={(e) => {
+                setTo(e.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+        </div>
+        <div
+          className={s.searchRow}
+          data-form-grid="custom"
+          data-form-span="full"
+        >
+          <label>
+            Customer / reservation
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              maxLength={200}
+            />
+          </label>
+          <span className={s.searchAction}>
+            <button type="submit">Search</button>
+          </span>
+        </div>
       </FormLayout>
       {error && (
         <p role="alert" className={s.error}>
@@ -223,50 +346,61 @@ export function PaymentVerificationPanel({ branchId }: { branchId: string }) {
       )}
       {message && <p role="status">{message}</p>}
       {loading && <p role="status">Refreshing payment submissions…</p>}
-      <p>
+      <p className={s.queueSummary}>
         {status === "AWAITING_VERIFICATION"
           ? "Awaiting verification"
           : "Matching payments"}
         : <strong>{loading && !rows.length ? <Skeleton className="loading-count" /> : rows[0]?.total ?? 0}</strong>
       </p>
-      <div className={s.tableWrap}>
-        <table>
+      <div
+        className={s.tableWrap}
+        role="region"
+        aria-label="Payment verification results"
+        tabIndex={0}
+      >
+        <table className={s.queueTable}>
           <thead>
             <tr>
               {[
-                "Reservation",
-                "Customer",
+                "Reservation / customer",
                 "Branch / space",
-                "Booking date",
-                "Method",
-                "Amount due",
-                "Submitted",
-                "Transaction reference",
+                "Submitted payment",
                 "Submitted at",
                 "Status",
-                "Actions",
+                "Action",
               ].map((h) => (
                 <th key={h}>{h}</th>
               ))}
             </tr>
           </thead>
           <tbody aria-busy={loading}>
-            {loading && !rows.length && <LoadingRows columns={11} />}
+            {loading && !rows.length && <LoadingRows columns={6} />}
             {rows.map((row) => (
               <tr key={row.id}>
-                <td>{row.reference}</td>
-                <td>{row.customerName}</td>
                 <td>
-                  {row.branchName}
-                  <br />
-                  {row.spaceName}
+                  <div className={s.queueCell}>
+                    <strong>{row.reference}</strong>
+                    <span>{row.customerName}</span>
+                  </div>
                 </td>
-                <td>{paymentDate(row.startAt)}</td>
-                <td>{label(row.paymentMethod)}</td>
-                <td>{paymentMoney(row.totalAmount)}</td>
-                <td>{paymentMoney(row.submittedAmount)}</td>
-                <td>{row.transactionReference}</td>
-                <td>{paymentDate(row.submittedAt)}</td>
+                <td>
+                  <div className={s.queueCell}>
+                    <strong>{row.branchName}</strong>
+                    <span>{row.spaceName}</span>
+                  </div>
+                </td>
+                <td>
+                  <div className={s.queuePayment}>
+                    <strong>{paymentMoney(row.submittedAmount)}</strong>
+                    <span>of {paymentMoney(row.totalAmount)} due</span>
+                    <small>{label(row.paymentMethod)}</small>
+                  </div>
+                </td>
+                <td>
+                  <time dateTime={row.submittedAt}>
+                    {paymentDate(row.submittedAt)}
+                  </time>
+                </td>
                 <td>
                   <span className={s.badge}>{label(row.status)}</span>
                   {row.needsReconciliation && (
@@ -305,139 +439,164 @@ export function PaymentVerificationPanel({ branchId }: { branchId: string }) {
           Next
         </button>
       </div>
+      {paymentId && !detail && detailQuery.isPending && (
+        <Modal
+          className={s.dialog}
+          aria-label="Loading payment review"
+          onClose={closeDetail}
+          busy
+        >
+          <p role="status">Loading payment details…</p>
+        </Modal>
+      )}
+      {paymentId && detailQuery.isError && (
+        <Modal
+          className={s.dialog}
+          aria-label="Payment review unavailable"
+          onClose={closeDetail}
+        >
+          <p role="alert">
+            {detailQuery.error instanceof Error
+              ? detailQuery.error.message
+              : "Unable to load submission."}
+          </p>
+          <button type="button" onClick={() => void detailQuery.refetch()}>
+            Retry
+          </button>
+        </Modal>
+      )}
       {detail && (
         <Modal
           aria-labelledby="payment-review-title"
-          className={s.dialog}
-          onClose={() => {
-            setDetail(null);
-            setAction("");
-          }}
+          className={`${s.dialog} ${s.paymentDrawer}`}
+          onClose={closeDetail}
           busy={busy}
         >
-          <div className={s.heading}>
-            <h2 id="payment-review-title">
-              Payment review · {detail.reference}
-            </h2>
+          <header className={s.reviewHeader}>
+            <div>
+              <p className={s.reviewEyebrow}>Payment verification</p>
+              <h2 id="payment-review-title">Payment review</h2>
+              <p className={s.reviewReference}>{detail.reference}</p>
+            </div>
             <button
               type="button"
+              className={s.closeButton}
               disabled={busy}
-              onClick={() => setDetail(null)}
+              onClick={closeDetail}
             >
               Close
             </button>
-          </div>
-          <div className={s.grid}>
-            <section>
-              <h3>Reservation</h3>
-              <p>
-                {detail.customerName}
-                <br />
-                {detail.customerEmail}
-                <br />
-                {detail.customerPhone}
-              </p>
-              <p>
-                {detail.branchName} · {detail.spaceName}
-                <br />
-                {paymentDate(detail.startAt)} – {paymentDate(detail.endAt)}
-              </p>
-              <p>
-                Total due: <strong>{paymentMoney(detail.totalAmount)}</strong>
-                <br />
-                Booking: {detail.reservationStatus}
-              </p>
+          </header>
+          <div className={s.reviewBody}>
+            <div className={s.reviewSummary}>
+              <span className={s.reviewStatus}>{label(detail.status)}</span>
+              <p>Compare the submitted details with funds received.</p>
+            </div>
+            <div className={s.grid}>
+              <section className={s.reviewCard}>
+                <h3>Reservation</h3>
+                <dl className={s.detailList}>
+                  <div><dt>Customer</dt><dd>{detail.customerName || "—"}</dd></div>
+                  <div><dt>Email</dt><dd>{detail.customerEmail || "—"}</dd></div>
+                  <div><dt>Phone</dt><dd>{detail.customerPhone || "—"}</dd></div>
+                  <div><dt>Branch / space</dt><dd>{detail.branchName} · {detail.spaceName}</dd></div>
+                  <div><dt>Reservation time</dt><dd>{paymentDate(detail.startAt)} – {paymentDate(detail.endAt)}</dd></div>
+                  <div><dt>Total due</dt><dd>{paymentMoney(detail.totalAmount)}</dd></div>
+                  <div><dt>Reservation status</dt><dd>{label(detail.reservationStatus)}</dd></div>
+                </dl>
               <Link
+                className={s.reservationLink}
                 href={`/reservations/list?record=${encodeURIComponent(detail.reservationId)}`}
               >
                 View reservation
               </Link>
-            </section>
-            <section>
-              <h3>Submitted transaction</h3>
-              <p>
-                {label(detail.paymentMethod)} · {detail.account.bankName}
-                <br />
-                {detail.account.accountName}
-                <br />
-                {detail.account.accountNumber}
-              </p>
-              <p>
-                Reference: {detail.transactionReference}
-                <br />
-                Submitted amount: {paymentMoney(detail.submittedAmount)}
-                <br />
-                Payment date: {paymentDate(detail.paymentDateTime)}
-                <br />
-                Submitted: {paymentDate(detail.submittedAt)}
-              </p>
-              <p>{detail.notes}</p>
-            </section>
-          </div>
-          <h3>Private proof of payment</h3>
-          <p>
-            A screenshot is supporting evidence. Independently check actual
-            funds received.
-          </p>
-          <a
-            href={`/api/reservations/payment-verifications/${detail.id}/proof`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open private proof
-          </a>
-          <iframe
-            className={s.proof}
-            title="Private payment proof preview"
-            sandbox="allow-same-origin"
-            src={`/api/reservations/payment-verifications/${detail.id}/proof`}
-          />
-          {(detail.needsReconciliation || detail.expiredAt || detail.reservationStatus === "CANCELLED") && (
-            <p className={s.error}>
-              This booking has expired or was cancelled. Verifying received
-              money records it for reconciliation; it will not restore or
-              confirm the booking. Arrange any refund separately and record it
-              only after independent confirmation.
-            </p>
-          )}
-          <h3>Verification history</h3>
-          {detail.history.map((h, i) => (
-            <p key={i}>
-              {paymentDate(h.createdAt)} ·{" "}
-              {h.performedBy ?? "Customer / System"} · {label(h.action)}
-              <br />
-              {h.notes}
-            </p>
-          ))}
-          {detail.rejectionReason && (
-            <p className={s.error}>{detail.rejectionReason}</p>
-          )}
-          {caps?.canEdit && detail.status === "AWAITING_VERIFICATION" && (
-            <div className={s.actions}>
-              {[
-                ["verify", "Verify payment"],
-                ["reject", "Reject payment"],
-                ["request-resubmission", "Request resubmission"],
-              ].map(([value, text]) => (
+              </section>
+              <section className={s.reviewCard}>
+                <h3>Submitted transaction</h3>
+                <dl className={s.detailList}>
+                  <div><dt>Method</dt><dd>{label(detail.paymentMethod)}</dd></div>
+                  <div><dt>Receiving account</dt><dd>{detail.account.bankName || detail.account.paymentMethod}</dd></div>
+                  <div><dt>Account name</dt><dd>{detail.account.accountName}</dd></div>
+                  <div><dt>Account number</dt><dd>{detail.account.accountNumber}</dd></div>
+                  <div><dt>Reference</dt><dd>{detail.transactionReference || "—"}</dd></div>
+                  <div><dt>Submitted amount</dt><dd>{paymentMoney(detail.submittedAmount)}</dd></div>
+                  <div><dt>Payment date</dt><dd>{paymentDate(detail.paymentDateTime)}</dd></div>
+                  <div><dt>Submitted</dt><dd>{paymentDate(detail.submittedAt)}</dd></div>
+                </dl>
+                {detail.notes && <p className={s.transactionNotes}>{detail.notes}</p>}
+              </section>
+            </div>
+            <section className={s.reviewCard} aria-labelledby="payment-proof-title">
+              <div className={s.proofHeading}>
+                <div>
+                  <h3 id="payment-proof-title">Payment proof</h3>
+                  <p>Use as supporting evidence; confirm the actual funds received independently.</p>
+                </div>
                 <button
                   type="button"
-                  key={value}
-                  disabled={busy}
-                  onClick={() => {
-                    setChecked(checks.map(() => false));
-                    setAction(value);
-                  }}
+                  className={s.proofLink}
+                  onClick={openProof}
                 >
-                  {text}
+                  View proof
                 </button>
-              ))}
-            </div>
-          )}
-          {caps?.canEdit &&
-            detail.status === "VERIFIED" &&
-            ["CANCELLED", "REJECTED"].includes(detail.reservationStatus) && (
+              </div>
+              <p className={s.proofNote}>
+                Opens in a secure viewer here without leaving the payment review.
+              </p>
+            </section>
+            {(detail.needsReconciliation || detail.expiredAt || detail.reservationStatus === "CANCELLED") && (
+              <p className={`${s.error} ${s.reconciliationNotice}`} role="alert">
+                This reservation has expired or was cancelled. Verifying received money records it for reconciliation; it will not restore or confirm the reservation. Arrange any refund separately and record it only after independent confirmation.
+              </p>
+            )}
+            {detail.rejectionReason && (
+              <p className={`${s.error} ${s.reconciliationNotice}`} role="alert">{detail.rejectionReason}</p>
+            )}
+            <section className={s.reviewCard} aria-labelledby="payment-history-title">
+              <h3 id="payment-history-title">Verification history</h3>
+              {detail.history.length ? (
+                <ol className={s.historyList}>
+                  {detail.history.map((h, i) => (
+                    <li key={`${h.createdAt}-${i}`}>
+                      <strong>{label(h.action)}</strong>
+                      <span>{paymentDate(h.createdAt)} · {h.performedBy ?? "Customer / System"}</span>
+                      {h.notes && <p>{h.notes}</p>}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className={s.emptyHistory}>No verification activity yet.</p>
+              )}
+            </section>
+          </div>
+          <footer className={s.reviewFooter}>
+            {!caps?.canEdit ? (
+              <p>View-only access. An authorized payment reviewer must record the decision.</p>
+            ) : detail.status === "AWAITING_VERIFICATION" ? (
+              <>
+                {[
+                  ["verify", "Verify payment"],
+                  ["reject", "Reject payment"],
+                  ["request-resubmission", "Request resubmission"],
+                ].map(([value, text]) => (
+                  <button
+                    type="button"
+                    key={value}
+                    className={`${s.drawerAction} ${value === "verify" ? s.verifyAction : value === "reject" ? s.rejectAction : ""}`}
+                    disabled={busy}
+                    onClick={() => {
+                      setChecked(checks.map(() => false));
+                      setAction(value);
+                    }}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </>
+            ) : caps?.canEdit && detail.status === "VERIFIED" && ["CANCELLED", "REJECTED"].includes(detail.reservationStatus) ? (
               <button
                 type="button"
+                className={`${s.drawerAction} ${s.rejectAction}`}
                 disabled={busy}
                 onClick={() => {
                   setChecked(checks.map(() => false));
@@ -446,13 +605,59 @@ export function PaymentVerificationPanel({ branchId }: { branchId: string }) {
               >
                 Record independently confirmed refund
               </button>
+            ) : <span className={s.footerStatus}>No action is available for this payment.</span>}
+          </footer>
+        </Modal>
+      )}
+      {proofOpen && detail && (
+        <Modal
+          aria-labelledby="payment-proof-dialog-title"
+          className={`${s.dialog} ${s.proofModal}`}
+          onClose={closeProof}
+          presentation="center"
+        >
+          <header className={s.proofModalHeader}>
+            <div>
+              <p className={s.reviewEyebrow}>Payment verification</p>
+              <h2 id="payment-proof-dialog-title">Payment proof</h2>
+              <p className={s.reviewReference}>{detail.reference}</p>
+            </div>
+            <button
+              type="button"
+              className={s.closeButton}
+              onClick={closeProof}
+              aria-label="Close payment proof"
+            >
+              Close
+            </button>
+          </header>
+          <div className={s.proofViewer} aria-busy={proofLoading}>
+            {proofLoading && <p role="status">Loading payment proof…</p>}
+            {proofError && (
+              <div className={s.proofError}>
+                <p role="alert">{proofError}</p>
+                <button type="button" onClick={retryProof}>Try again</button>
+              </div>
             )}
-          {!caps?.canEdit && (
-            <p>
-              View-only access. An authorized payment reviewer must record the
-              decision.
-            </p>
-          )}
+            {proofAsset?.mime.startsWith("image/") && (
+              <Image
+                className={s.proofImage}
+                src={proofAsset.url}
+                alt={`Submitted payment proof for ${detail.reference}`}
+                width={960}
+                height={540}
+                unoptimized
+              />
+            )}
+            {proofAsset?.mime === "application/pdf" && (
+              <iframe
+                className={s.proofPdf}
+                title={`Submitted payment proof PDF for ${detail.reference}`}
+                sandbox="allow-same-origin"
+                src={proofAsset.url}
+              />
+            )}
+          </div>
         </Modal>
       )}
       {action && detail && (

@@ -53,7 +53,7 @@ export function EmployeeEmploymentFields({
         <>
           <label>
             <FieldLabel required className={labelClassName}>
-              End of provisionary date
+              Probation end date
             </FieldLabel>
             <input
               name="probationEndDate"
