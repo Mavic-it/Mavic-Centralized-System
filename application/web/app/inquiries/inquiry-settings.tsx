@@ -172,13 +172,13 @@ function LookupTable({
           {lookups.length.toLocaleString()} values
         </span>
       </header>
-      <div
+      <div data-table-scroll=""
         className={`${css.scroll} ${css.lookupScroll}`}
         role="region"
         aria-label="Lookup values table"
         tabIndex={0}
       >
-        <table className={`${css.table} ${css.lookupTable}`}>
+        <table data-table-design="standard" className={`${css.table} ${css.lookupTable}`}>
           <caption className="visually-hidden">Inquiry lookup values</caption>
           <thead>
             <tr>
@@ -225,7 +225,7 @@ function LookupTable({
         </table>
       </div>
       {pageCount > 1 && (
-        <nav className={css.lookupPagination} aria-label="Lookup value pages">
+        <nav data-table-pagination="" className={css.lookupPagination} aria-label="Lookup value pages">
           <span>
             Showing {firstValue.toLocaleString()}–{lastValue.toLocaleString()} of{" "}
             {lookups.length.toLocaleString()} values

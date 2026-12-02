@@ -815,7 +815,7 @@
 }
 
 .balanceGrid > div {
-  border-left: 2px solid var(--primary);
+  border-left: 0;
   display: grid;
   gap: 5px;
   padding-left: 9px;
@@ -2445,7 +2445,8 @@
   position: relative;
   border: 1px solid var(--ws-border);
   border-radius: 10px;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
   max-width: 100%;
 }
 .employeeWorkspace .tableWrap:focus-visible {
@@ -2567,7 +2568,7 @@
   padding: 28px;
   border-color: var(--ws-border);
   border-radius: var(--ws-radius);
-  border-top: 3px solid var(--ws-brand);
+  border-top: 1px solid var(--border);
   gap: 20px;
   box-shadow: var(--ws-shadow);
 }
@@ -2862,7 +2863,7 @@
 .portalSummary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; min-width: 0; }
 .portalSummary .portalMetricValue { font-size: calc(25px * var(--app-text-scale, 1)); line-height: 1.2; overflow-wrap: anywhere; }
 .portalSummary .textLink { background: transparent; border: 0; padding: 4px 0; min-height: 32px; color: var(--primary-dark); cursor: pointer; font: inherit; font-size: calc(12px * var(--app-text-scale, 1)); text-align: left; }
-.employeeWorkspace.portalPage .portalHero { border: 1px solid var(--ws-border); border-top: 3px solid var(--ws-brand); border-radius: var(--ws-radius); background: var(--ws-surface); padding: 28px; gap: 20px; flex-wrap: wrap; box-shadow: var(--ws-shadow); }
+.employeeWorkspace.portalPage .portalHero { border: 1px solid var(--ws-border); border-top: 1px solid var(--border); border-radius: var(--ws-radius); background: var(--ws-surface); padding: 28px; gap: 20px; flex-wrap: wrap; box-shadow: var(--ws-shadow); }
 .employeeWorkspace.portalPage .portalHero .profileAvatar { width: 72px; height: 72px; border-radius: 50%; background: var(--ws-brand-soft); color: var(--primary-dark); }
 .employeeWorkspace.portalPage .portalHero .profileIdentity { flex: 1 1 260px; }
 .employeeWorkspace.portalPage .portalHero .profileIdentity h2 { font-size: var(--app-header-size); margin: 4px 0 8px; }
@@ -3111,7 +3112,7 @@
 
 /* Employee 201 file: scoped identity and compact section navigation. */
 .employeeWorkspace.employeeFilePage .backLink { justify-self:start; font-size:calc(12px * var(--app-text-scale, 1)); }
-.employeeWorkspace.employeeFilePage .profileHero { border-top:3px solid var(--ws-brand); background:linear-gradient(110deg,var(--surface) 60%,var(--surface-subtle)); border-radius:14px; padding:26px; gap:20px; flex-wrap:wrap; }
+.employeeWorkspace.employeeFilePage .profileHero { border-top:1px solid var(--border); background:linear-gradient(110deg,var(--surface) 60%,var(--surface-subtle)); border-radius:14px; padding:26px; gap:20px; flex-wrap:wrap; }
 .employeeWorkspace.employeeFilePage .profileIdentity { flex:1 1 250px; min-width:0; }
 .employeeWorkspace.employeeFilePage .profileIdentity h2 { font-size:var(--app-header-size); margin:5px 0 8px; line-height:1.25; }
 .employeeWorkspace.employeeFilePage .profileAvatar { border-radius:50%; background:var(--ws-brand-soft); color:var(--primary-dark); }

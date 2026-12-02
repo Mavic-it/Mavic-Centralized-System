@@ -284,7 +284,7 @@ export default function EmployeeDocumentsSection({
             setFeedbackError(null);
           }}
         >
-          <header className={styles.drawerHeader}>
+          <header data-drawer-header="" className={styles.drawerHeader}>
             <div>
               <span>EMPLOYEE 201 FILE</span>
               <h2 id="employee-document-upload-title">Upload document</h2>

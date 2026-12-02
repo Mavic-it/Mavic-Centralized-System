@@ -1,6 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { Button } from "../components/ui/button";
+import { Notice } from "../components/ui/notice";
 import { Skeleton } from "../components/ui/skeleton";
 import type { Context, LeaveType } from "./types";
 import css from "./leave.module.css";
@@ -26,14 +27,13 @@ export function ErrorState({
   retry?: () => void;
 }) {
   return (
-    <div role="alert" className={css.error}>
-      <span>{error.message}</span>
-      {retry && (
+    <Notice tone="error" title="Unable to load or update leave records" actions={retry && (
         <Button type="button" variant="outline" onClick={retry}>
           Try again
         </Button>
-      )}
-    </div>
+      )}>
+      {error.message}
+    </Notice>
   );
 }
 export function Empty({ children }: { children: ReactNode }) {
@@ -81,7 +81,7 @@ export function Pagination({
   onChange: (page: number) => void;
 }) {
   return (
-    <nav aria-label="Leave record pages" className={css.pagination}>
+    <nav data-table-pagination="" aria-label="Leave record pages" className={css.pagination}>
       <span>
         {total} {recordLabel} · Page {page} of{" "}
         {Math.max(1, Math.ceil(total / limit))}

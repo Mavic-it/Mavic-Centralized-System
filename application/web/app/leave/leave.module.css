@@ -310,7 +310,7 @@
 }
 .table tbody tr:hover :is(td, th):first-child,
 .table tbody tr:focus-within :is(td, th):first-child {
-  border-left-color: var(--brand);
+  border-left-color: transparent;
 }
 .table td button:hover {
   border-color: var(--brand);

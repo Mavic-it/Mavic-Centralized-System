@@ -170,13 +170,13 @@ export function Reports({
             {!rows.length ? (
               <Empty>No requests in the selected period.</Empty>
             ) : (
-              <div
+              <div data-table-scroll=""
                 className={css.scroll}
                 role="region"
                 aria-label="Report request records"
                 tabIndex={0}
               >
-                <table className={css.table}>
+                <table data-table-design="standard" className={css.table}>
                   <thead>
                     <tr>
                       <th>Employee</th>

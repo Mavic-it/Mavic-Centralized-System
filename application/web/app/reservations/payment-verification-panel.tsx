@@ -352,13 +352,13 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
           : "Matching payments"}
         : <strong>{loading && !rows.length ? <Skeleton className="loading-count" /> : rows[0]?.total ?? 0}</strong>
       </p>
-      <div
+      <div data-table-scroll=""
         className={s.tableWrap}
         role="region"
         aria-label="Payment verification results"
         tabIndex={0}
       >
-        <table className={s.queueTable}>
+        <table data-table-design="standard" className={s.queueTable}>
           <thead>
             <tr>
               {[
@@ -445,7 +445,7 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
           aria-label="Loading payment review"
           onClose={closeDetail}
           busy
-        >
+        ><header data-drawer-header=""><h2>Payment review</h2><button type="button" className="app-modal-close" aria-label="Close drawer" onClick={closeDetail} disabled={true}><span aria-hidden="true">×</span></button></header>
           <p role="status">Loading payment details…</p>
         </Modal>
       )}
@@ -454,7 +454,7 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
           className={s.dialog}
           aria-label="Payment review unavailable"
           onClose={closeDetail}
-        >
+        ><header data-drawer-header=""><h2>Payment review</h2><button type="button" className="app-modal-close" aria-label="Close drawer" onClick={closeDetail}><span aria-hidden="true">×</span></button></header>
           <p role="alert">
             {detailQuery.error instanceof Error
               ? detailQuery.error.message
@@ -472,7 +472,7 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
           onClose={closeDetail}
           busy={busy}
         >
-          <header className={s.reviewHeader}>
+          <header data-drawer-header="" className={s.reviewHeader}>
             <div>
               <p className={s.reviewEyebrow}>Payment verification</p>
               <h2 id="payment-review-title">Payment review</h2>

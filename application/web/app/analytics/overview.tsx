@@ -62,7 +62,6 @@ export function OverviewModule({ panel, filters, retry, highlighted, singleChart
   const activeChart = options.find(option => option === chartChoice) ?? defaultChart;
   const visibleCharts = singleChart ? options.filter(option => option === activeChart) : options;
   const selectedStatus = statusTotals(panel.rows).some(status => status.key === statusChoice) ? statusChoice : '';
-  const tablePanel = selectedStatus ? { ...panel, rows: panel.rows.filter(row => row.status === selectedStatus) } : panel;
   const inlineMetrics = panel.metrics.filter(metric => panel.id === 'workforce' || metric.label !== panel.attentionLabel).slice(highlighted ? 1 : 0, highlighted ? 3 : 2);
   return <div className={css.insightPanel}>
     <div className={css.panelHeading}><div><p className={css.eyebrow}>{panel.snapshot ? 'Current snapshot' : `${filters.from} to ${filters.to}`}</p>{headingLevel === 4 ? <h4>{panel.title}</h4> : <h3>{panel.title}</h3>}</div>{panel.href && <Link href={panel.href}>Open module <ArrowUpRight size={15} aria-hidden="true" /></Link>}</div>
@@ -82,8 +81,14 @@ export function OverviewModule({ panel, filters, retry, highlighted, singleChart
       </details> : <div className={css.singleStatus}><strong>{number(panel.metrics[0]?.value ?? 0)}</strong><span>{panel.metrics[0]?.label ?? 'Records'}</span><p>There is no useful distribution to chart for this selection.</p></div>}
       <div className={css.insightActions}><button type="button" onClick={() => setDetailsOpen(true)}>View report data</button></div>
     </>}
-    {detailsOpen && <Modal onClose={() => setDetailsOpen(false)} aria-label={`${panel.title} report details`} className={css.reportDrawer}>
-      <div className={css.drawerHeading}><div><p className={css.eyebrow}>{panel.snapshot ? 'Current snapshot' : 'Selected period'}</p><h2>{panel.title} report data</h2></div><button type="button" className="app-modal-close" aria-label="Close report details" onClick={() => setDetailsOpen(false)}><X size={18} aria-hidden="true" /></button></div>
+    {detailsOpen && <ModuleReportDrawer panel={panel} selectedStatus={selectedStatus} onClose={() => setDetailsOpen(false)} />}
+  </div>;
+}
+
+export function ModuleReportDrawer({ panel, selectedStatus = '', onClose }: { panel: Panel; selectedStatus?: string; onClose: () => void }) {
+  const tablePanel = selectedStatus ? { ...panel, rows: panel.rows.filter(row => row.status === selectedStatus) } : panel;
+  return <Modal onClose={onClose} aria-label={`${panel.title} report details`} className={css.reportDrawer}>
+      <div data-drawer-header="" className={css.drawerHeading}><div><p className={css.eyebrow}>{panel.snapshot ? 'Current snapshot' : 'Selected period'}</p><h2>{panel.title} report data</h2></div><button type="button" className="app-modal-close" aria-label="Close report details" onClick={onClose}><X size={18} aria-hidden="true" /></button></div>
       <p className={css.description}>{panel.description}</p>
       {selectedStatus && <p className={css.description}>Filtered to {humanize(selectedStatus)}. Clear the chart filter to see every status.</p>}
       <div className={css.drawerMetrics}>{panel.metrics.map(metric => <div key={metric.label}><span>{metric.label}</span><strong>{number(metric.value)}</strong><small>{metric.definition}</small></div>)}</div>
@@ -91,6 +96,5 @@ export function OverviewModule({ panel, filters, retry, highlighted, singleChart
       {panel.id === 'reservations' && (panel.reservationTotal ?? 0) > 0 && <section className={css.drawerSection}><h3>Today’s reservations <span>({number(panel.reservationTotal ?? 0)})</span></h3><p className={css.description}>First {panel.reservations?.length ?? 0} starting today · Manila time</p><ul>{panel.reservations?.map(reservation => <li key={reservation.id}><strong>{new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }).format(new Date(reservation.startAt))}</strong><span>{reservation.room} · {reservation.branch}</span><span>{humanize(reservation.status)}</span></li>)}</ul><Link href="/reservations/list">Open all reservations</Link></section>}
       {panel.people && panel.people.length > 0 && <section className={css.drawerSection}><h3>People at a glance</h3><ul>{panel.people.map(person => <li key={person.id}>{person.href ? <Link href={person.href}>{person.name}</Link> : <strong>{person.name}</strong>}<span>{person.position} · {person.department} · {person.branch}</span></li>)}</ul></section>}
       {panel.href && <Link href={panel.href}>Open {panel.title.toLowerCase()} module <ArrowUpRight size={15} aria-hidden="true" /></Link>}
-    </Modal>}
-  </div>;
+    </Modal>;
 }

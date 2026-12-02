@@ -99,8 +99,8 @@ export function DtrReview({
       busy={save.isPending}
       onClose={onClose}
     >
-      <div className={styles.card}>
-        <div className={styles.header}>
+      <div data-drawer-frame="" className={styles.card}>
+        <div data-drawer-header="" className={styles.header}>
           <h2 id="dtr-review-title">
             {row.employeeName} · {row.workDate}
           </h2>

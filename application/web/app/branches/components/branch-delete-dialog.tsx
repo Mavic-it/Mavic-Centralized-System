@@ -28,7 +28,7 @@ export function BranchDeleteDialog({
       onClose={onClose}
       busy={isPending}
     >
-      <div className="branch-modal-heading">
+      <div data-drawer-header="" className="branch-modal-heading">
         <div>
           <h2 id="branch-delete-title">Delete {branchName}?</h2>
         </div>

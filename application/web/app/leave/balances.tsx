@@ -45,13 +45,13 @@ export function EmployeeBalancesTable({
   onSelect: (id: string) => void;
 }) {
   return (
-    <div
+    <div data-table-scroll=""
       className={css.scroll}
       role="region"
       aria-label="Employee leave balances"
       tabIndex={0}
     >
-      <table className={`${css.table} ${css.balanceTable}`} role="table">
+      <table data-table-design="standard" className={`${css.table} ${css.balanceTable}`} role="table">
         <thead>
           <tr>
             <th scope="col">Employee</th>
@@ -261,7 +261,7 @@ export function Balances({
             )}
             onSelect={setSelected}
           />
-          <div className={css.balancePagination}>
+          <div data-table-pagination="" className={css.balancePagination}>
             <Pagination
               page={currentPage}
               total={visibleGroups.length}
@@ -321,7 +321,7 @@ export function EmployeeBalanceDrawer({
       aria-labelledby="employee-balances-title"
       onClose={onClose}
     >
-      <header className={css.drawerHeader}>
+      <header data-drawer-header="" className={css.drawerHeader}>
         <div>
           <p className={css.eyebrow}>Leave balances - {year}</p>
           <h2 id="employee-balances-title">
@@ -475,9 +475,9 @@ function ResetBalance({
       onClose={onClose}
       busy={busy}
     >
-      <header className={css.dialogHeader}>
+      <header data-drawer-header="" className={css.dialogHeader}>
         <h2 id="reset-title">Leave balance reset</h2>
-      </header>
+      <button type="button" className="app-modal-close" aria-label="Close drawer" onClick={onClose} disabled={busy}><span aria-hidden="true">×</span></button></header>
       <div className={css.form}>
         <p>
           {row.employeeName} · {row.typeName}
@@ -601,7 +601,7 @@ function Ledger({ row, onClose }: { row: Balance; onClose: () => void }) {
       aria-labelledby="ledger-title"
       onClose={onClose}
     >
-      <header className={css.dialogHeader}>
+      <header data-drawer-header="" className={css.dialogHeader}>
         <h2 id="ledger-title">Credit history</h2>
         <Button variant="ghost" onClick={onClose}>
           Close
@@ -618,8 +618,8 @@ function Ledger({ row, onClose }: { row: Balance; onClose: () => void }) {
         ) : !q.data.length ? (
           <Empty>No credit transactions yet.</Empty>
         ) : (
-          <div className={css.scroll}>
-            <table className={css.table}>
+          <div data-table-scroll="" tabIndex={0} role="region" aria-label="Scrollable table results" className={css.scroll}>
+            <table data-table-design="standard" className={css.table}>
               <thead>
                 <tr>
                   <th>Date</th>
@@ -689,9 +689,9 @@ function Adjustment({ row, onClose }: { row: Balance; onClose: () => void }) {
       onClose={onClose}
       busy={action.isPending}
     >
-      <header className={css.dialogHeader}>
+      <header data-drawer-header="" className={css.dialogHeader}>
         <h2 id="adjust-title">Adjust leave credits</h2>
-      </header>
+      <button type="button" className="app-modal-close" aria-label="Close drawer" onClick={onClose} disabled={action.isPending}><span aria-hidden="true">×</span></button></header>
       <FormLayout onSubmit={(e) => void submit(e)}>
         <div className={css.form}>
           <p>

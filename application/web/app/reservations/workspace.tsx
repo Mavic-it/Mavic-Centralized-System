@@ -178,7 +178,7 @@ function Modal({
       aria-label={title}
       className={s.drawerModal}
     >
-      <header className={s.dialogHeader}>
+      <header data-drawer-header="" className={s.dialogHeader}>
         <h2>{title}</h2>
         <button
           type="button"
@@ -1185,7 +1185,7 @@ export default function ReservationsWorkspace({
             {!bookings.items.length && (
               <p className={s.empty}>No reservations match these filters.</p>
             )}
-            <div className={s.pagination}>
+            <div data-table-pagination="" className={s.pagination}>
               <span>
                 {bookings.total} reservations · Page {page}
               </span>

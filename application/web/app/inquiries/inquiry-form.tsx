@@ -143,7 +143,7 @@ export function InquiryForm({
       busy={busy}
       presentation="drawer"
     >
-      <FormLayout
+      <FormLayout data-drawer-frame=""
         frame="flush"
         className={css.inquiryForm}
         onSubmit={submit}
@@ -151,7 +151,7 @@ export function InquiryForm({
           if (error) setError("");
         }}
       >
-        <div className={css.formHeader}>
+        <div data-drawer-header="" className={css.formHeader}>
           <div>
             <h2 id="inquiry-form-title">
               {record ? "Edit inquiry" : "Create inquiry"}

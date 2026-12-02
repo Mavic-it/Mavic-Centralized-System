@@ -1,6 +1,7 @@
 "use client";
 import { LoadingList } from "../components/content-loading";
 import { RequiredMark } from "../components/required-mark";
+import { Notice } from "../components/ui/notice";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -180,9 +181,9 @@ export function DtrWorkspace({
   });
   if (!branchId)
     return (
-      <p className={styles.notice}>
+      <Notice title="Choose a branch">
         Select an authorized branch to open attendance records.
-      </p>
+      </Notice>
     );
   return (
     <div className={styles.workspace}>
@@ -489,8 +490,8 @@ export function DtrWorkspace({
             </p>
           ) : (
             <>
-              <div className={styles.scroll}>
-                <table className={styles.table}>
+              <div data-table-scroll="" tabIndex={0} role="region" aria-label="Scrollable table results" className={styles.scroll}>
+                <table data-table-design="standard" className={styles.table}>
                   <thead>
                     <tr>
                       <th>File</th>

@@ -1,0 +1,64 @@
+.board { --chart-secondary: color-mix(in srgb, var(--primary) 45%, var(--foreground) 35%); --chart-purple: #9b8bc4; display: grid; gap: 18px; min-width: 0; }
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+.card { grid-column: span 6; min-width: 0; display: flex; flex-direction: column; gap: 18px; padding: 22px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.wide { grid-column: 1 / -1; }
+.cardHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cardHeader > div { min-width: 0; }
+.cardHeader h2 { margin: 0; font-size: var(--app-header-size); font-weight: 600; line-height: 1.4; letter-spacing: -.02em; }
+.cardHeader p { margin: 5px 0 0; color: var(--text-secondary); font-size: calc(12px * var(--app-text-scale)); line-height: 1.6; }
+.cardHeader .reportButton { flex: 0 0 auto; padding: 6px; min-height: 32px; width: 32px; background: transparent; color: var(--text-secondary); }
+.cardFooter { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cardFooter span { color: var(--text-secondary); font-size: calc(11px * var(--app-text-scale)); }
+.cardFooter a { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
+.series { min-width: 0; position: relative; }
+.series > svg { display: block; overflow: visible; }
+.legend, .staticLegend { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 18px; }
+.legend { margin: 4px 0 12px; }
+.legend button { border: 0; background: transparent; padding: 4px 0; min-height: 32px; font-size: calc(12px * var(--app-text-scale)); }
+.legend button[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.legend i, .staticLegend i, .distributionLegend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.inspector { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 12px; border-radius: 8px; background: var(--surface-subtle); }
+.inspector label { display: grid; gap: 3px; font-size: calc(11px * var(--app-text-scale)); color: var(--text-primary); }
+.inspector label span { color: var(--text-secondary); }
+.inspector input[type="range"] { min-height: 24px; padding: 0; max-width: 140px; width: 30%; border: 0; accent-color: var(--primary); }
+.chartEmpty { position: absolute; top: 120px; left: 44px; right: 12px; text-align: center; color: var(--text-secondary); font-size: calc(12px * var(--app-text-scale)); background: var(--surface); padding: 8px; }
+.distribution { display: grid; gap: 18px; flex: 1; align-content: start; }
+.donut { width: min(100%, 250px); height: auto; display: block; margin: 0 auto; }
+.distributionLegend { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.distributionLegend li button, .legendValue { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 0; border: 0; min-height: 30px; background: transparent; text-align: left; color: var(--text-secondary); opacity: 1; cursor: default; }
+.distributionLegend li button:not(:disabled) { cursor: pointer; }
+.distributionLegend span { flex: 1; font-size: calc(12px * var(--app-text-scale)); }
+.distributionLegend strong { color: var(--text-primary); font-size: calc(12px * var(--app-text-scale)); font-weight: 600; }
+.distributionLegend small { min-width: 38px; text-align: right; }
+.comparisons { display: grid; align-content: start; gap: 22px; list-style: none; margin: 8px 0; padding: 0; max-height: 360px; overflow-y: auto; }
+.comparisons li > div:first-child { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 8px; font-size: calc(12px * var(--app-text-scale)); }
+.comparisons li span { overflow-wrap: anywhere; }
+.comparisons strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.track { height: 7px; border-radius: 8px; background: var(--surface-muted); overflow: hidden; }
+.track > span { display: block; height: 100%; border-radius: inherit; }
+.zero { margin: 12px 0; text-align: center; color: var(--text-secondary); font-size: calc(12px * var(--app-text-scale)); }
+.branchChart { display: grid; gap: 16px; }
+.branchRow { display: grid; grid-template-columns: minmax(100px, 18%) minmax(0, 1fr) 48px; align-items: center; gap: 14px; font-size: calc(12px * var(--app-text-scale)); }
+.branchRow > span { overflow-wrap: anywhere; }
+.branchRow > strong { text-align: right; font-weight: 600; }
+.stackedTrack { display: flex; min-height: 12px; background: var(--surface-muted); border-radius: 5px; overflow: hidden; }
+.staticLegend { font-size: calc(11px * var(--app-text-scale)); color: var(--text-secondary); margin-top: 8px; }
+.staticLegend > span { display: inline-flex; align-items: center; gap: 6px; }
+.heatmapGrid { display: grid; grid-template-columns: 58px repeat(7, minmax(0, 1fr)); gap: 7px; }
+.heatmapGrid > strong { text-align: center; color: var(--text-secondary); font-size: calc(12px * var(--app-text-scale)); padding-bottom: 5px; font-weight: 500; }
+.heatmapRow { display: contents; }
+.heatmapRow > span:first-child { align-self: center; font-size: calc(11px * var(--app-text-scale)); color: var(--text-secondary); }
+.heatmapCell { display: grid; place-items: center; min-height: 32px; border-radius: 5px; font-size: calc(11px * var(--app-text-scale)); color: var(--text-primary); }
+.heatmapCell:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.heatmapFooter { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 16px; font-size: calc(11px * var(--app-text-scale)); color: var(--text-secondary); }
+.heatmapFooter > span:last-child { display: flex; align-items: center; gap: 3px; }
+.heatmapFooter i { width: 10px; height: 10px; border-radius: 2px; }
+.metricChoices { margin: 0; padding: 0; border: 0; display: flex; gap: 8px 18px; flex-wrap: wrap; }
+.metricChoices legend { font-size: calc(11px * var(--app-text-scale)); color: var(--text-secondary); margin-bottom: 6px; }
+.metricChoices label { display: inline-flex; gap: 6px; align-items: center; font-size: calc(12px * var(--app-text-scale)); }
+.metricChoices input[type="checkbox"] { appearance: auto; width: 14px; height: 14px; min-height: 14px; padding: 0; accent-color: var(--primary); }
+.notice { font-size: calc(11px * var(--app-text-scale)); line-height: 1.6; color: var(--text-secondary); margin: 0; }
+@media (min-width: 1600px) { .grid { gap: 22px; } .card { padding: 24px; } }
+@media (max-width: 760px) { .card { grid-column: 1 / -1; padding: 18px; } .board, .grid { gap: 14px; } }
+@media (max-width: 450px) { .card { padding: 14px; } .cardHeader h2 { font-size: calc(16px * var(--app-text-scale)); } .branchRow { grid-template-columns: 78px minmax(0, 1fr) 32px; gap: 8px; } .heatmapGrid { grid-template-columns: 42px repeat(7, minmax(0, 1fr)); gap: 4px; } .heatmapCell { min-height: 28px; font-size: 10px; } }
+@media (prefers-reduced-motion: no-preference) { .card { animation: reveal 220ms ease-out both; } @keyframes reveal { from { opacity: .7; } to { opacity: 1; } } }

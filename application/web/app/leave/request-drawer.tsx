@@ -188,7 +188,7 @@ export function RequestDrawer({
       onClose={onClose}
       busy={action.isPending}
     >
-      <header className={css.drawerHeader}>
+      <header data-drawer-header="" className={css.drawerHeader}>
         <div>
           <p className={css.eyebrow}>Leave request</p>
           <h2 id="leave-detail-title">

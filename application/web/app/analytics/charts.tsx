@@ -121,7 +121,7 @@ export function Trend({ rows, from, to, grouping }: { rows: Panel['rows']; from?
     {from && to && ['week', 'month', 'year'].includes(grouping ?? '') && <p className={css.chartHint}>Periods are labeled by start date. Boundary periods may contain only part of the selected date range.</p>}
     <div className={css.trendExact}>
       <button type="button" aria-expanded={showValues} aria-controls={tableId} onClick={() => setShowValues(open => !open)}>{showValues ? 'Hide' : 'View'} exact counts by period</button>
-      <div id={tableId} className={css.trendTableWrap} hidden={!showValues} tabIndex={showValues ? 0 : -1} role="region" aria-label="Exact record totals by period">{showValues && <table><caption>Record totals by period</caption><thead><tr><th scope="col">Period start</th><th scope="col">Records</th></tr></thead><tbody>{values.map(value => <tr key={value.label}><td>{periodLabel(value.label, grouping)}</td><td>{number(value.value)}</td></tr>)}</tbody></table>}</div>
+      <div data-table-scroll="" id={tableId} className={css.trendTableWrap} hidden={!showValues} tabIndex={showValues ? 0 : -1} role="region" aria-label="Exact record totals by period">{showValues && <table data-table-design="standard"><caption>Record totals by period</caption><thead><tr><th scope="col">Period start</th><th scope="col">Records</th></tr></thead><tbody>{values.map(value => <tr key={value.label}><td>{periodLabel(value.label, grouping)}</td><td>{number(value.value)}</td></tr>)}</tbody></table>}</div>
     </div>
   </>}</section>;
 }

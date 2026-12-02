@@ -123,7 +123,7 @@ export function InquiryImport({
       onClose={onClose}
       presentation="drawer"
     >
-      <header className={css.importHeader}>
+      <header data-drawer-header="" className={css.importHeader}>
         <h2 id="inquiry-import-title">Import inquiries</h2>
         <button
           type="button"
@@ -312,8 +312,8 @@ export function InquiryImport({
                     empty rows or pivot sheets. Exact duplicates will be
                     skipped; ambiguous records retain source values for review.
                   </p>
-                  <div className={css.scroll}>
-                    <table className={css.table}>
+                  <div data-table-scroll="" tabIndex={0} role="region" aria-label="Scrollable table results" className={css.scroll}>
+                    <table data-table-design="standard" className={css.table}>
                       <thead>
                         <tr>
                           {[

@@ -1,0 +1,109 @@
+/* Shared table presentation. Feature modules retain column sizing, sticky cells,
+   responsive card layouts, status colors and record interactions. */
+:root {
+  --table-cell-block: calc(14px * var(--density-scale, 1));
+  --table-cell-inline: 16px;
+  --table-header-size: calc(12px * var(--app-text-scale, 1));
+  --table-body-size: calc(13px * var(--app-text-scale, 1));
+}
+
+body [data-table-scroll] {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border) !important;
+  border-radius: 10px !important;
+  background: var(--surface);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+body [data-table-scroll]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+/* Unbounded directory tables grow with their rows; only wide columns scroll. */
+body [data-table-scroll="horizontal"] {
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+}
+body table[data-table-design] {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--text-primary);
+  font-size: var(--table-body-size) !important;
+  line-height: 1.5;
+}
+body table[data-table-design] > thead > tr > th {
+  background: var(--surface-muted) !important;
+  color: var(--text-secondary) !important;
+  font-size: var(--table-header-size) !important;
+  font-weight: 600 !important;
+  line-height: 1.5;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+body table[data-table-design="standard"] > :is(thead, tbody, tfoot) > tr > :is(th, td) {
+  padding: var(--table-cell-block) var(--table-cell-inline) !important;
+  vertical-align: middle !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+body table[data-table-design="standard"] > thead > tr > th {
+  text-align: left;
+  white-space: normal;
+}
+body table[data-table-design="standard"] > tbody > tr > td {
+  font-size: var(--table-body-size) !important;
+  line-height: 1.5;
+}
+body table[data-table-design] > tbody > tr:last-child > :is(th, td) {
+  border-bottom: 0 !important;
+}
+body table[data-table-design="standard"] > tbody > tr:hover > :is(th, td) {
+  background-color: var(--surface-hover);
+}
+body table[data-table-design="standard"] > tbody > tr:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+body table[data-table-design] > tfoot > tr > :is(th, td) {
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+  font-weight: 600;
+}
+/* Compact grouped reports and weekly schedules keep their own alignment/widths. */
+body table[data-table-design="dense"] > :is(thead, tbody, tfoot) > tr > :is(th, td) {
+  padding: 10px 12px !important;
+  border-color: var(--border) !important;
+  font-size: var(--table-header-size) !important;
+}
+body table[data-table-design="matrix"] > :is(thead, tbody) > tr > :is(th, td) {
+  border-color: var(--border) !important;
+  border-right-width: 1px;
+}
+body table[data-table-design] > tbody > tr > td[colspan] {
+  white-space: normal;
+}
+body [data-table-pagination] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+  margin-top: 16px;
+  padding: 14px 0 0 !important;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--table-header-size);
+}
+body [data-table-pagination] > :is(span, p):first-child {
+  margin: 0 auto 0 0;
+}
+body [data-table-pagination] > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 600px) {
+  :root { --table-cell-inline: 12px; }
+  body [data-table-pagination] { justify-content: space-between; }
+}

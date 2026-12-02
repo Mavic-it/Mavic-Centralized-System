@@ -125,8 +125,8 @@ export function PaymentAccountSettings({
         <LoadingTable label="Loading payment accounts" headers={["Method", "Account", "Branch", "Status", "Actions"]} wrapClassName={s.tableWrap} />
       ) : (
         <>
-          <div className={s.tableWrap}>
-            <table>
+          <div data-table-scroll="" tabIndex={0} role="region" aria-label="Scrollable table results" className={s.tableWrap}>
+            <table data-table-design="standard">
               <thead>
                 <tr>
                   <th>Method</th>

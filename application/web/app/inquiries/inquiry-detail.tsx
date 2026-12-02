@@ -65,8 +65,8 @@ export function InquiryDetail({
       onClose={onClose}
       busy={busy}
     >
-      <div className={css.detailShell}>
-        <header className={css.detailHeader}>
+      <div data-drawer-frame="" className={css.detailShell}>
+        <header data-drawer-header="" className={css.detailHeader}>
           <div>
             <p className={css.detailEyebrow}>INQUIRY DETAILS</p>
             <h2 id="inquiry-detail-title">{r?.reference ?? "Inquiry details"}</h2>

@@ -35,7 +35,7 @@ export function TablePagination({
   const lastItem = Math.min(currentPage * TABLE_PAGE_SIZE, totalItems);
 
   return (
-    <nav aria-label={`${label} pagination`} className={styles.pagination}>
+    <nav data-table-pagination="" aria-label={`${label} pagination`} className={styles.pagination}>
       <span aria-live="polite">
         Page {currentPage} of {totalPages} · Showing {firstItem}–{lastItem} of{" "}
         {totalItems}

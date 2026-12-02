@@ -5,6 +5,8 @@ import { useRememberedView } from "../lib/use-remembered-view";
 import type { InquiryTask } from "./types";
 import { label } from "./types";
 import css from "./workspace.module.css";
+import layout from "./inquiry-followups.module.css";
+import { CalendarCheck2 } from "lucide-react";
 const FOLLOW_UP_VIEWS = ["list", "day", "week", "month"] as const;
 export function InquiryFollowUps({
   tasks,
@@ -67,8 +69,9 @@ export function InquiryFollowUps({
     },
   );
   return (
-    <>
-      <div className={css.toolbar}>
+    <div className={layout.workspace}>
+      <div className={layout.toolbar}>
+        <div className={layout.filters}>
         <label>
           Queue
           <select value={queue} onChange={(e) => onQueue(e.target.value)}>
@@ -97,7 +100,6 @@ export function InquiryFollowUps({
             ))}
           </select>
         </label>
-        {exportControl}
         {view !== "list" && (
           <label>
             Date
@@ -110,16 +112,17 @@ export function InquiryFollowUps({
             />
           </label>
         )}
+        </div>
+        {exportControl && <div className={layout.export}>{exportControl}</div>}
       </div>
-      <p>
-        Showing page {page} of {Math.max(1, Math.ceil(total / 20))} · {total}{" "}
-        tasks in the selected inquiry cohort. Calendar views show this page of
-        tasks. All times use your device display; queues use Philippine calendar
-        dates.
-      </p>
+      <div className={layout.summary}>
+        <strong>{total} {total === 1 ? "follow-up" : "follow-ups"} in the selected inquiry cohort</strong>
+        <p>Times display on your device. Queues use Philippine dates.{view !== "list" && " Calendar shows the current page of results."}</p>
+      </div>
       {view === "list" ? (
-        <div className={css.scroll}>
-          <table className={css.table}>
+        <div data-table-scroll="" tabIndex={0} role="region" aria-label="Scrollable table results" className={css.scroll}>
+          <table data-table-design="standard" className={`${css.table} ${layout.table}`} aria-label="Inquiry follow-ups">
+            <colgroup><col style={{ width: "23%" }} /><col style={{ width: "29%" }} /><col style={{ width: "19%" }} /><col style={{ width: "17%" }} /><col style={{ width: "12%" }} /></colgroup>
             <thead>
               <tr>
                 {["Inquiry", "Next action", "Due", "Assignee", "Status"].map(
@@ -143,17 +146,15 @@ export function InquiryFollowUps({
                       <small>{t.reference}</small>
                     </button>
                   </td>
-                  <td>{t.description}</td>
-                  <td>{new Date(t.dueAt).toLocaleString()}</td>
-                  <td>{t.assignedStaffName}</td>
-                  <td>{label(t.status)}</td>
+                  <td>{t.description || "No next action added"}</td>
+                  <td><span className={layout.due}>{new Date(t.dueAt).toLocaleDateString()}<small>{new Date(t.dueAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small></span></td>
+                  <td>{t.assignedStaffName || "Unassigned"}</td>
+                  <td><span className={layout.status}>{label(t.status)}</span></td>
                 </tr>
               ))}
+              {!visible.length && <tr><td colSpan={5}><div className={layout.empty} role="status"><CalendarCheck2 size={24} aria-hidden="true" /><strong>No follow-ups in this queue</strong><p>{total ? "Try another queue to view the available follow-ups." : "Scheduled follow-ups will appear here when added to an inquiry."}</p></div></td></tr>}
             </tbody>
           </table>
-          {!visible.length && (
-            <div className={css.empty}>No follow-ups in this queue.</div>
-          )}
         </div>
       ) : (
         <div className={css.scroll}>
@@ -189,14 +190,17 @@ export function InquiryFollowUps({
           </div>
         </div>
       )}
-      <div className={css.actions}>
+      <nav data-table-pagination="" className={layout.pagination} aria-label="Follow-up pages">
+        <span>Page {page} of {Math.max(1, Math.ceil(total / 20))}</span>
+        <div>
         <button disabled={page <= 1} onClick={() => onPage(page - 1)}>
           Previous
         </button>
         <button disabled={page * 20 >= total} onClick={() => onPage(page + 1)}>
           Next
         </button>
-      </div>
-    </>
+        </div>
+      </nav>
+    </div>
   );
 }

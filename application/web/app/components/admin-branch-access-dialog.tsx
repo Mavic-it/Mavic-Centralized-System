@@ -58,9 +58,9 @@ export function AdminBranchAccessDialog({
       busy={save.isPending}
       onClose={onClose}
     >
-      <div className={styles.modalHeader}>
+      <div data-drawer-header="" className={styles.modalHeader}>
         <h2 id={id}>Edit shared work branches</h2>
-      </div>
+      <button type="button" className="app-modal-close" aria-label="Close drawer" onClick={onClose} disabled={save.isPending}><span aria-hidden="true">×</span></button></div>
       <FormLayout
         className={`${styles.accountForm} ${choiceStyles.accessForm}`}
         onSubmit={(event) => {

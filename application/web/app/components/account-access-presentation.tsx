@@ -86,13 +86,13 @@ export function AccountAccessSummary({
 
 export function AccountTableSkeleton() {
   return (
-    <div
+    <div data-table-scroll="horizontal"
       className={styles.tableWrap}
       role="status"
       aria-label="Loading user accounts"
       aria-busy="true"
     >
-      <table className={styles.dataTable} aria-hidden="true">
+      <table data-table-design="standard" className={styles.dataTable} aria-hidden="true">
         <thead>
           <tr>
             {["Account", "Role & branch", "Status", "Account action"].map(
@@ -120,13 +120,13 @@ export function AccountTableSkeleton() {
 
 export function AccountAccessTable({ children }: { children: ReactNode }) {
   return (
-    <div
+    <div data-table-scroll="horizontal"
       className={styles.tableWrap}
       role="region"
       aria-label="User accounts table"
       tabIndex={0}
     >
-      <table className={styles.dataTable}>
+      <table data-table-design="standard" className={styles.dataTable}>
         <caption className={styles.screenReaderOnly}>
           Accounts within your authorized access, filtered by account view,
           search and role.

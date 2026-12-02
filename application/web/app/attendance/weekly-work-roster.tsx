@@ -247,8 +247,8 @@ export function WeeklyWorkRoster({
           {!draftEmployees.length ? (
             <p className={styles.notice}>There are no active employees assigned to this branch.</p>
           ) : (
-            <div className={scheduleStyles.wrap} role="region" aria-label="Weekly employee schedule" tabIndex={0}>
-              <table className={scheduleStyles.table} data-editable>
+            <div data-table-scroll="" className={scheduleStyles.wrap} role="region" aria-label="Weekly employee schedule" tabIndex={0}>
+              <table data-table-design="matrix" className={scheduleStyles.table} data-editable>
                 <colgroup><col className={scheduleStyles.employeeColumn} />{days.map(date => <col span={2} key={date} />)}</colgroup>
                 <thead>
                   <tr>

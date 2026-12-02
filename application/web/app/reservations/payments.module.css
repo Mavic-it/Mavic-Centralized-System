@@ -514,7 +514,7 @@
   display: grid;
   gap: 3px;
   padding-left: 12px;
-  border-left: 2px solid var(--primary);
+  border-left: 1px solid var(--border);
 }
 .historyList strong {
   color: var(--text-primary);

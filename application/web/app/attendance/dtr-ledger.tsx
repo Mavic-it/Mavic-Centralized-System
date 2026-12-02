@@ -155,13 +155,13 @@ export function DtrLedger({
       {summaryOnly ? (
         <section className={styles.card}>
           <h3>Employee totals / export preview</h3>
-          <div
+          <div data-table-scroll=""
             className={styles.scroll}
             role="region"
             aria-label="Employee attendance totals"
             tabIndex={0}
           >
-            <table className={styles.table}>
+            <table data-table-design="standard" className={styles.table}>
               <caption>
                 Totals come from saved attendance records. Overtime, late arrival
                 and early departure are shown in whole minutes.

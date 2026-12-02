@@ -96,13 +96,13 @@ export function InquiryList({
           ))}
         </div>
       ) : (
-        <div
+        <div data-table-scroll=""
           className={css.scroll}
           role="region"
           aria-label="Inquiry table"
           tabIndex={0}
         >
-          <table className={css.table}>
+          <table data-table-design="standard" className={css.table}>
             <caption className="visually-hidden">Inquiry records</caption>
             <thead>
               <tr>

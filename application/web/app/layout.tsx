@@ -12,6 +12,7 @@ import "./globals.css";
 import "./components/password-reset-queue.module.css";
 import "./components/ui/modal.css";
 import "./components/module-access-workspace.css";
+import "./components/ui/table.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

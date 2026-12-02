@@ -54,8 +54,14 @@
 }
 .actions > :not(.trigger) {
   width: auto;
-  max-width: calc(100% - 48px);
+  max-width: 100%;
   flex: 0 1 auto;
+}
+.actions > button:not(.trigger),
+.actions > a,
+.actions > [role="button"] {
+  flex: 0 0 auto;
+  min-width: max-content;
 }
 .actions > .trigger:hover {
   border-color: #aab7c9;

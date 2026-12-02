@@ -293,7 +293,7 @@ export function EmployeeIncidentHistory({
               </li>
             ))}
           </ul>
-          <div className={ui.pagination}>
+          <div data-table-pagination="" className={ui.pagination}>
             <button
               className={ui.button}
               type="button"

@@ -66,9 +66,9 @@ export function AccountBranchDialog({
       onClose={onClose}
       busy={save.isPending}
     >
-      <div className={styles.modalHeader}>
+      <div data-drawer-header="" className={styles.modalHeader}>
         <h2 id={titleId}>Change employee branch</h2>
-      </div>
+      <button type="button" className="app-modal-close" aria-label="Close drawer" onClick={onClose} disabled={save.isPending}><span aria-hidden="true">×</span></button></div>
       <FormLayout className={styles.accountForm} onSubmit={submit}>
         <p>
           {account.name} — {account.branch}

@@ -1,4 +1,4 @@
-.page { display: grid; gap: 24px; width: 100%; max-width: 1580px; min-width: 0; margin-inline: auto; padding: 30px; color: var(--ws-text); }
+.page { display: grid; gap: 24px; width: 100%; min-width: 0; padding: 0; color: var(--ws-text); }
 .header { align-items: center; padding: 2px 0 20px; border-bottom: 1px solid var(--ws-border); }
 .page .header h1 { margin: 5px 0 4px; font-size: var(--app-title-size, 28px); font-weight: 680; line-height: 1.2; letter-spacing: -.025em; }
 .eyebrow { margin: 0; color: var(--ws-brand); font-size: .7rem; font-weight: 800; letter-spacing: .12em; }
@@ -62,5 +62,5 @@
 .empty p { margin: 0; }
 @media (max-width: 900px) { .moduleIdentity { grid-template-columns: minmax(75px,110px) minmax(130px,1fr); gap: 4px 12px; } .moduleIdentity code { grid-column: 2; } }
 @media (max-width: 700px) { .contentTop { align-items: stretch; flex-direction: column; } .companyLink { align-self: flex-start; } }
-@media (max-width: 620px) { .page { padding: 16px; } .summary { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; } .summary > div { min-height: 76px; padding: 13px; } .summaryIcon { display: none; } .summary strong { font-size: 1.25rem; } .content { padding: 18px; } .filters { grid-template-columns: 1fr; } .moduleIdentity { grid-template-columns: 1fr; } .moduleIdentity code { grid-column: auto; } .summaryMeta { align-items: end; flex-direction: column; gap: 5px; } .scope { display: none; } .meta { grid-template-columns: 1fr; } .cardHead { align-items: start; } }
+@media (max-width: 620px) { .summary { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; } .summary > div { min-height: 76px; padding: 13px; } .summaryIcon { display: none; } .summary strong { font-size: 1.25rem; } .content { padding: 18px; } .filters { grid-template-columns: 1fr; } .moduleIdentity { grid-template-columns: 1fr; } .moduleIdentity code { grid-column: auto; } .summaryMeta { align-items: end; flex-direction: column; gap: 5px; } .scope { display: none; } .meta { grid-template-columns: 1fr; } .cardHead { align-items: start; } }
 @media (prefers-reduced-motion: reduce) { .card,.page button { transition: none; } }

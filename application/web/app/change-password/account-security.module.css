@@ -41,7 +41,7 @@
 }
 .card {
   padding: clamp(20px, 3vw, 32px);
-  border-top: 3px solid var(--primary);
+  border-top: 1px solid var(--border);
 }
 .cardHeader {
   display: flex;

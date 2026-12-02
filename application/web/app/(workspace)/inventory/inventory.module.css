@@ -194,7 +194,7 @@
 .quantityShortcuts { display: grid; grid-template-columns: repeat(3, minmax(84px, 96px)); gap: 8px; width: fit-content; max-width: 100%; min-width: 0; }
 .quantityShortcuts button { width: 100%; min-height: 42px; }
 .quantityFeedback { margin: 0; color: var(--text-secondary); font-size: calc(.75rem * var(--app-text-scale, 1)); }
-.balancePreview { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--border); border-left: 3px solid var(--primary); border-radius: 10px; background: var(--surface-muted); overflow-wrap: anywhere; }
+.balancePreview { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--border); border-left: 0; border-radius: 10px; background: var(--surface-muted); overflow-wrap: anywhere; }
 .balancePreview span { font-size: calc(.76rem * var(--app-text-scale, 1)); color: var(--text-secondary); }
 .balancePreview strong { font-size: calc(1.25rem * var(--app-text-scale, 1)); font-variant-numeric: tabular-nums; }
 .balancePreview small, .movementFields small { color: var(--text-secondary); font-size: calc(.72rem * var(--app-text-scale, 1)); line-height: 1.5; }

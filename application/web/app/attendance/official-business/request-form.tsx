@@ -77,7 +77,7 @@ export function ObRequestForm({
       onClose={onClose}
       busy={busy}
     >
-      <header className={css.modalHeader}>
+      <header data-drawer-header="" className={css.modalHeader}>
         <div>
           <p className={css.eyebrow}>Attendance request</p>
           <h2 id="ob-form-title">File Official Business</h2>

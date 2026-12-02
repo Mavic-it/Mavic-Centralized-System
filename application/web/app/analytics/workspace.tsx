@@ -11,7 +11,7 @@ import { AnalyticsLoading } from './loading';
 import { AnalyticsError, contextSchema, dataSchema, datePreset, getAnalytics, queryString, type AnalyticsContext, type AnalyticsMode, type Filters } from './contracts';
 import css from './analytics.module.css';
 
-const titles = { overview: 'Operations overview', hr: 'HR dashboard' };
+const titles = { overview: 'Overview Dashboard', hr: 'HR Dashboard' };
 export default function AnalyticsWorkspace({ mode }: { mode: AnalyticsMode }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } } }));
   return <RealtimeQueryProvider client={client}><Suspense fallback={<AnalyticsLoading mode={mode} />}><WorkspaceContext mode={mode} /></Suspense></RealtimeQueryProvider>;
@@ -32,7 +32,7 @@ function WorkspaceData({ mode, context, refreshContext }: { mode: AnalyticsMode;
   const data = result.isError ? undefined : result.data;
   const statuses = data?.panels.flatMap(p => p.rows.map(r => r.status)) ?? [];
   return <div className={`${css.workspace} ${css.compactOverview}`}>
-    <PageHeader className={css.header}><div><p className={css.eyebrow}>MAVIC · Live reporting</p><PageHeading>{titles[mode]}</PageHeading><p className={css.description}>Authorized records across your branches. Dates use Asia/Manila.</p></div><div className={css.actions}><button type="button" onClick={refresh} disabled={result.isFetching}><RefreshCw size={16} aria-hidden="true" />Refresh</button></div></PageHeader>
+    <PageHeader className={css.header}><div><p className={css.eyebrow}>MAVIC · Live reporting</p><PageHeading>{titles[mode]}</PageHeading><p className={css.description}>{mode === 'hr' ? 'Workforce, attendance and leave analytics.' : 'Business performance and operations across your branches.'}</p></div><div className={css.actions}><button type="button" onClick={refresh} disabled={result.isFetching}><RefreshCw size={16} aria-hidden="true" />Refresh</button></div></PageHeader>
     {!context.branches.length ? <p className={css.empty}>No active branches are assigned to your account.</p> : !context.categories.length ? <p className={css.empty}>No reporting modules are available with your current permissions.</p> : <>
       <AnalyticsFilters key={`${filters.from}-${filters.to}`} context={context} filters={filters} onChange={change} statuses={statuses} compact />
       <p className={css.compactSummary}>{(filters.branchIds ? `${filters.branchIds.split(',').length} selected branches` : context.branches.find(b => b.id === filters.branchId)?.name ?? (filters.branchId ? 'Selected branch' : context.branches.length === 1 ? context.branches[0].name : 'All authorized branches'))} · {filters.from} to {filters.to}{filters.status ? ` · ${filters.status}` : ''}</p>

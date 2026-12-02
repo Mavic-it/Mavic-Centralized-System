@@ -63,13 +63,13 @@ export function EmployeeDirectoryTable({
   renderStatus: (employee: WorkspaceEmployee) => ReactNode;
 }) {
   return (
-    <div
+    <div data-table-scroll="horizontal"
       className={styles.tableWrap}
       role="region"
       aria-label="Employee directory table"
       tabIndex={0}
     >
-      <table className={styles.dataTable}>
+      <table data-table-design="standard" className={styles.dataTable}>
         <caption className={styles.screenReaderOnly}>
           Employees within your authorized access, filtered by the selected
           search, branch, department, employment and status.
@@ -133,13 +133,13 @@ export function EmployeeDirectoryTable({
 
 export function EmployeeDirectoryTableSkeleton() {
   return (
-    <div
+    <div data-table-scroll="horizontal"
       className={styles.tableWrap}
       role="status"
       aria-label="Loading employee directory"
       aria-busy="true"
     >
-      <table className={styles.dataTable}>
+      <table data-table-design="standard" className={styles.dataTable}>
         <thead>
           <tr>
             {["Employee", "Role & department", "Work branches", "Employment", "Status", "Open profile"].map(label => <th scope="col" key={label}>{label}</th>)}

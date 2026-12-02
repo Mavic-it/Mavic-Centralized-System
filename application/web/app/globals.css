@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  --app-button-font-weight: 500;
   --background: #f6f6f7;
   --foreground: #18181b;
   --surface: #ffffff;
@@ -189,6 +190,16 @@ body {
   font-family: var(--app-font);
   font-size: var(--app-body-size);
   margin: 0;
+}
+
+/* Keep native, shared, and dialog buttons consistent despite page overrides. */
+button,
+[role="button"],
+[data-slot="button"],
+input[type="button"],
+input[type="submit"],
+input[type="reset"] {
+  font-weight: var(--app-button-font-weight) !important;
 }
 
 html[data-theme="dark"] {
@@ -1726,7 +1737,7 @@ a.nav-item:hover {
   margin: 40px auto;
   padding: clamp(22px, 4vw, 38px);
   border: 1px solid var(--border);
-  border-top: 3px solid var(--primary, #c5162e);
+  border-top: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
 }
