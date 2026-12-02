@@ -5,10 +5,38 @@ function setup() {
   const db = { query: vi.fn(), transaction: vi.fn() };
   const auth = { canAccess: vi.fn().mockReturnValue(true), getBranchAccess: vi.fn().mockResolvedValue({ branches: [{ id: 'branch-1', name: 'Branch 1' }] }), hashPassword: vi.fn((value: string) => `hash:${value}`), verifyPassword: vi.fn(async (candidate: string) => ['temporary-password', 'StrongPassword123!'].includes(candidate)), revokeSessionsForUser: vi.fn() };
   const branches = { listAccessibleBranches: vi.fn().mockResolvedValue([{ id: 'branch-1' }]) };
-  return { service: new PasswordManagementService(db as never, auth as never, branches as never), db, auth, branches };
+  const rateLimiter = {
+    consume: vi.fn().mockResolvedValue(true),
+    reset: vi.fn().mockResolvedValue(undefined),
+  };
+  return {
+    service: new PasswordManagementService(db as never, auth as never, branches as never, undefined, rateLimiter),
+    db,
+    auth,
+    branches,
+    rateLimiter,
+  };
 }
 
 describe('PasswordManagementService', () => {
+  it('uses the shared source limit and keeps a throttled reset response generic', async () => {
+    const { service, db, rateLimiter } = setup();
+    rateLimiter.consume.mockResolvedValueOnce(false);
+
+    await expect(
+      service.request('person@example.test', undefined, '192.0.2.10'),
+    ).resolves.toEqual({
+      message: 'Request submitted successfully. If the details match an account, your password reset request will be reviewed by Superadmin or IT.',
+    });
+    expect(rateLimiter.consume).toHaveBeenCalledWith(
+      'password-reset-request',
+      '192.0.2.10',
+      5,
+      60 * 60,
+    );
+    expect(db.query).not.toHaveBeenCalled();
+  });
+
   it('returns the same generic response for matching and unknown account identifiers', async () => {
     const { service, db } = setup();
     db.query.mockResolvedValueOnce([{ id: 'user-1', email: 'person@example.test', name: 'Person', role: 'EMPLOYEE', branchId: 'branch-1', status: 'ACTIVE', employeeId: 'employee-1' }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
@@ -74,13 +102,34 @@ describe('PasswordManagementService', () => {
   });
 
   it('stores only a password hash, clears temporary state, audits the change, and revokes sessions', async () => {
-    const { service, db, auth } = setup();
+    const { service, db, auth, rateLimiter } = setup();
     db.query.mockResolvedValue([{ id: 'user-1', email: 'person@example.test', name: 'Person', role: 'SUPER_ADMIN', branchId: null, status: 'ACTIVE', passwordHash: 'old-hash', mustChangePassword: true, temporaryPasswordExpiresAt: null }]);
     db.transaction.mockImplementation(async (work: (manager: { query: typeof vi.fn }) => Promise<unknown>) => work({ query: vi.fn().mockResolvedValue([{ id: 'user-1' }]) }));
     const result = await service.changePassword({ userId: 'user-1', email: 'person@example.test', role: 'SUPER_ADMIN', branchId: null }, { currentPassword: 'temporary-password', newPassword: 'SecurePassword123!', confirmPassword: 'SecurePassword123!' });
     expect(result).toEqual({ ok: true, requireLogin: true });
     expect(auth.hashPassword).toHaveBeenCalledWith('SecurePassword123!');
     expect(auth.revokeSessionsForUser).toHaveBeenCalledWith('user-1');
+    expect(rateLimiter.consume).toHaveBeenCalledWith(
+      'password-change',
+      'user-1',
+      10,
+      15 * 60,
+    );
+    expect(rateLimiter.reset).toHaveBeenCalledWith('password-change', 'user-1');
+  });
+
+  it('blocks password changes when the shared user limit is exhausted', async () => {
+    const { service, db, auth, rateLimiter } = setup();
+    rateLimiter.consume.mockResolvedValueOnce(false);
+
+    await expect(
+      service.changePassword(
+        { userId: 'user-1', email: 'person@example.test', role: 'EMPLOYEE', branchId: 'branch-1' },
+        { currentPassword: 'old', newPassword: 'SecurePassword123!', confirmPassword: 'SecurePassword123!' },
+      ),
+    ).rejects.toThrow('Too many password verification attempts');
+    expect(db.query).not.toHaveBeenCalled();
+    expect(auth.verifyPassword).not.toHaveBeenCalled();
   });
 
   it('rejects a weak password before writing', async () => {

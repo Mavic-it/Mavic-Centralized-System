@@ -98,7 +98,7 @@ export class AttendanceController {
     return this.service.clockOut(employee, new Date(), {
       userId: request.user!.userId,
       ip: request.ip,
-      userAgent: request.get('user-agent'),
+      userAgent: request.headers?.['user-agent']?.toString(),
     });
   }
 
@@ -122,7 +122,7 @@ export class AttendanceController {
     return this.service.saveSchedule(branchId, input, {
       userId: request.user!.userId,
       ip: request.ip,
-      userAgent: request.get('user-agent'),
+      userAgent: request.headers?.['user-agent']?.toString(),
     });
   }
 
@@ -149,7 +149,7 @@ export class AttendanceController {
     return this.service.saveWorkRoster(input as AttendanceWorkRosterInput, {
       userId: user.userId,
       ip: request.ip,
-      userAgent: request.get('user-agent'),
+      userAgent: request.headers?.['user-agent']?.toString(),
     });
   }
 
@@ -180,7 +180,7 @@ export class AttendanceController {
     const corrected = await this.service.correct(id, input, {
       userId: user.userId,
       ip: request.ip,
-      userAgent: request.get('user-agent'),
+      userAgent: request.headers?.['user-agent']?.toString(),
     });
     if (!corrected) throw new NotFoundException('Attendance record not found.');
     return corrected;
@@ -218,7 +218,7 @@ export class AttendanceController {
     return this.service.decideOvertimeApproval(id, input, {
       userId: user.userId,
       ip: request.ip,
-      userAgent: request.get('user-agent'),
+      userAgent: request.headers?.['user-agent']?.toString(),
     });
   }
 

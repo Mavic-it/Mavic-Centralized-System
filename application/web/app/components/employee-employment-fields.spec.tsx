@@ -7,7 +7,7 @@ describe("Employment fields", () => {
   it("offers the four default types with an empty selection for new records", () => {
     const html = renderToStaticMarkup(<EmployeeEmploymentFields />);
     for (const label of [
-      "Probationary",
+      "Provisionary",
       "Regular",
       "Project based",
       "Contractual",

@@ -151,7 +151,7 @@ export class EmployeeDocumentController {
       {
         userId: user.userId,
         ip: request.ip,
-        userAgent: request.get('user-agent'),
+        userAgent: request.headers?.['user-agent']?.toString(),
       },
     );
   }
@@ -171,7 +171,7 @@ export class EmployeeDocumentController {
       {
         userId: user.userId,
         ip: request.ip,
-        userAgent: request.get('user-agent'),
+        userAgent: request.headers?.['user-agent']?.toString(),
       },
     );
   }
@@ -191,7 +191,7 @@ export class EmployeeDocumentController {
       {
         userId: user.userId,
         ip: request.ip,
-        userAgent: request.get('user-agent'),
+        userAgent: request.headers?.['user-agent']?.toString(),
       },
     );
   }

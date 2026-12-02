@@ -1,5 +1,5 @@
 export const EMPLOYMENT_OPTIONS = [
-  { value: "PROBATIONARY", label: "Probationary" },
+  { value: "PROBATIONARY", label: "Provisionary" },
   { value: "REGULAR", label: "Regular" },
   { value: "PROJECT_BASED", label: "Project based" },
   { value: "CONTRACTUAL", label: "Contractual" },

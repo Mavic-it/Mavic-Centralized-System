@@ -18,7 +18,7 @@ describe('MSPACES foundation controllers', () => {
     const service = new BranchService();
     const authorization = new AuthorizationService();
     const controller = new BranchesController(service, authorization);
-    const request = {
+    const request: AuthenticatedRequest = {
       user: {
         userId: 'admin-1',
         email: 'admin@mspaces.test',
@@ -29,6 +29,7 @@ describe('MSPACES foundation controllers', () => {
     };
 
     const makati = await service.create({
+      companyId: 'company-1',
       name: 'Mspaces Makati',
       code: ' makati ',
       address: '123 Example Street',
@@ -40,6 +41,7 @@ describe('MSPACES foundation controllers', () => {
     ).toHaveLength(1);
 
     const ortigas = await controller.create(request, {
+      companyId: 'company-1',
       name: 'Mspaces Ortigas',
       code: 'ORTIGAS',
       address: '20 Example Avenue',
@@ -128,6 +130,7 @@ describe('MSPACES foundation controllers', () => {
     };
     await expect(
       controller.create(inactiveViewRequest, {
+        companyId: 'company-1',
         name: 'Unauthorized Branch',
         code: 'UNAUTHORIZED',
         address: 'Nowhere',

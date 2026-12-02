@@ -1,4 +1,5 @@
 import { WorkspaceAccessError } from "./workspace-access-error";
+import { WorkspaceAccessDenied } from "./workspace-access-denied";
 import { redirect } from "next/navigation";
 import type { WorkspaceRole } from "../data/people";
 import type { ReactNode } from "react";
@@ -8,6 +9,7 @@ import {
   landingPageForRole,
   permissionKeyForPath,
   type WorkspaceArea,
+  workspaceAreaForPath,
 } from "../lib/workspace-access";
 import { getWorkspaceSession } from "../lib/workspace-session";
 
@@ -40,8 +42,45 @@ export default async function AuthorizedWorkspacePage({
 
   const permissionKey = permissionKeyForPath(returnPath,access);
   const explicitGrant = Boolean(permissionKey && session.grantedPermissionKeys.includes(permissionKey));
-  if ((returnPath === "/" && session.role !== "SUPER_ADMIN" && !explicitGrant) || (!canAccessWorkspaceArea(session.role, access) && !explicitGrant) || (permissionKey && session.deniedPermissionKeys.includes(permissionKey)) || (roles && !roles.includes(session.role))) {
-    redirect(landingPageForRole(session.role));
+  const denied =
+    (returnPath === "/" && session.role !== "SUPER_ADMIN" && !explicitGrant) ||
+    (!canAccessWorkspaceArea(session.role, access) && !explicitGrant) ||
+    (permissionKey && session.deniedPermissionKeys.includes(permissionKey)) ||
+    (roles && !roles.includes(session.role));
+  if (denied) {
+    const landingPage = landingPageForRole(session.role);
+    const landingArea = workspaceAreaForPath(landingPage);
+    const landingPermissionKey = landingArea
+      ? permissionKeyForPath(landingPage, landingArea)
+      : undefined;
+    const landingPageDenied =
+      landingPage === returnPath ||
+      !landingArea ||
+      !canAccessWorkspaceArea(
+        session.role,
+        landingArea,
+        session.grantedPermissionKeys,
+      ) ||
+      Boolean(
+        landingPermissionKey &&
+          session.deniedPermissionKeys.includes(landingPermissionKey),
+      );
+    if (landingPageDenied) {
+      const portalPermissionKey = permissionKeyForPath("/me", "portal");
+      const canAccessPortal =
+        canAccessWorkspaceArea(
+          session.role,
+          "portal",
+          session.grantedPermissionKeys,
+        ) &&
+        !(
+          portalPermissionKey &&
+          session.deniedPermissionKeys.includes(portalPermissionKey)
+        );
+      if (returnPath !== "/me" && canAccessPortal) redirect("/me");
+      return <WorkspaceAccessDenied />;
+    }
+    redirect(landingPage);
   }
 
   return children;

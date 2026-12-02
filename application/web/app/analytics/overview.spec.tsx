@@ -39,7 +39,19 @@ describe('compact overview', () => {
     expect(html).toContain('Dates');
     expect(html).toContain('<summary>More filters</summary>');
     expect(html).toContain('Custom dates');
-    expect(html).not.toContain('All permitted modules');
+    expect(html).toContain('All permitted modules');
+    expect(html).toContain('Reset filters');
+    expect(html).toContain('Compare selected branches');
+    expect(html).toContain('type="checkbox"');
+  });
+
+  it('offers a company selector only when authorized branches span companies', () => {
+    const withCompanies: AnalyticsContext = { ...context, companies: [{ id: 'c1', name: 'Mspaces', branchIds: ['a'] }, { id: 'c2', name: 'GBR', branchIds: ['b'] }] };
+    const html = renderToStaticMarkup(<AnalyticsFilters compact context={withCompanies} filters={filters} statuses={[]} onChange={() => {}} />);
+    expect(html).toContain('All accessible branches');
+    expect(html).toContain('Mspaces');
+    expect(html).toContain('GBR');
+    expect(renderToStaticMarkup(<AnalyticsFilters compact context={context} filters={filters} statuses={[]} onChange={() => {}} />)).not.toContain('All accessible branches');
   });
 
   it('shows every compatible graph without requiring an initial click', () => {

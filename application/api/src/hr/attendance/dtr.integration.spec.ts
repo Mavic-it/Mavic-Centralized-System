@@ -130,6 +130,8 @@ describe.runIf(process.env.DTR_DB_TEST === 'true')(
         expect(revisedPreview.rows).toHaveLength(1);
         const committed = await service.commit(user, batch.id, {
           branchId: branch,
+          from: '2026-10-13',
+          to: '2026-10-13',
           mappings: [{ key: batch.identities[0].key, employeeId: employee }],
           overlap: 'REJECT',
           reason: 'Reviewed identity',
@@ -157,6 +159,8 @@ describe.runIf(process.env.DTR_DB_TEST === 'true')(
           (
             await service.commit(user, batch.id, {
               branchId: branch,
+              from: '2026-09-28',
+              to: '2026-09-28',
               mappings: [],
               overlap: 'REJECT',
               reason: 'Duplicate',
@@ -264,6 +268,8 @@ describe.runIf(process.env.DTR_DB_TEST === 'true')(
         );
         await service.commit(user, batch.id, {
           branchId: branch,
+          from: '2026-09-28',
+          to: '2026-09-28',
           mappings: [
             { key: batch.identities[0].key, employeeId: remappedEmployee },
           ],
@@ -308,6 +314,8 @@ describe.runIf(process.env.DTR_DB_TEST === 'true')(
         );
         await service.commit(user, punches.id, {
           branchId: branch,
+          from: '2026-09-28',
+          to: '2026-09-28',
           mappings: [{ key: punches.identities[0].key, employeeId: employee }],
           overlap: 'REJECT',
           reason: 'Verified overnight identity',

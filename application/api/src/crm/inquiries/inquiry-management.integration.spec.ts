@@ -138,7 +138,12 @@ describe.runIf(process.env.INQUIRY_DB_TEST === 'true')(
       await runner.query("UPDATE branches SET company_id='company-b' WHERE id='b'");
       await expect(service.save(actor, input())).rejects.toThrow('handling company');
       await runner.query("UPDATE branches SET company_id=NULL WHERE id='a'");
-      await expect(service.save(actor, { ...input(), preferredBranchIds: [] })).rejects.toThrow('handling company');
+      await expect(
+        service.save(
+          actor,
+          Object.assign(input(), { preferredBranchIds: [] }),
+        ),
+      ).rejects.toThrow('handling company');
     });
     it('restores a missing reference function before inquiry creation', async () => {
       await runner.query(

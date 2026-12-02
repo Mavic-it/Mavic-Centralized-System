@@ -11,6 +11,7 @@ describe('MSPACES HR module', () => {
     const employee = controller.create({
       id: 'emp-1',
       branchId: 'branch-1',
+      employeeNumber: 'EMP-001',
       name: 'Maria Santos',
       email: 'maria.santos@mspaces.test',
       position: 'Operations Manager',

@@ -24,7 +24,7 @@ describe('analytics HTTP boundary', () => {
   });
   it('validates query arrays, unknown fields and invalid paging before the service', async () => {
     const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true });
-    for (const query of [{ branchId: ['a', 'b'] }, { rawSql: 'anything' }, { grouping: 'hour' }, { reservationPage: '0' }]) {
+    for (const query of [{ branchId: ['a', 'b'] }, { branchIds: ['a', 'b'] }, { branchIds: 'a,,b' }, { rawSql: 'anything' }, { grouping: 'hour' }, { reservationPage: '0' }]) {
       await expect(pipe.transform(query, { type: 'query', metatype: AnalyticsQuery })).rejects.toThrow();
     }
     const valid = await pipe.transform({ mode: 'hr', reservationPage: '2' }, { type: 'query', metatype: AnalyticsQuery });

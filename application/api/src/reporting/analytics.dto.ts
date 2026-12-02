@@ -8,6 +8,7 @@ export type AnalyticsMode = 'overview' | 'hr';
 export class AnalyticsQuery {
   @IsIn(['overview', 'hr']) mode: AnalyticsMode = 'overview';
   @IsOptional() @IsString() @MaxLength(100) branchId?: string;
+  @IsOptional() @IsString() @MaxLength(4096) @Matches(/^[A-Za-z0-9_-]+(?:,[A-Za-z0-9_-]+)*$/) branchIds?: string;
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
   @IsIn(['all', ...categories]) category: 'all' | AnalyticsCategory = 'all';

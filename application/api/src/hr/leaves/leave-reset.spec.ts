@@ -29,19 +29,19 @@ function fixture(reserved = 2) {
     available: 3,
     reserved,
   } as never);
-  vi.spyOn(service, 'post').mockResolvedValue(undefined);
+  const post = vi.spyOn(service, 'post').mockResolvedValue(undefined);
   vi.spyOn(service, 'audit').mockResolvedValue(undefined);
-  return { service, query };
+  return { service, query, post };
 }
 describe('Leave resets', () => {
   it('restores the allowance while preserving pending reservations and history', async () => {
-    const { service, query } = fixture();
+    const { service, query, post } = fixture();
     await service.resetBalance(actor, 'employee', {
       typeId: 'type',
       key: 'key',
       reason: 'Annual reset',
     });
-    expect(service.post).toHaveBeenCalledWith(
+    expect(post).toHaveBeenCalledWith(
       expect.anything(),
       actor,
       expect.anything(),
@@ -57,7 +57,7 @@ describe('Leave resets', () => {
     ).toBe(false);
   });
   it('rejects a reset that cannot cover pending reservations', async () => {
-    const { service } = fixture(11);
+    const { service, post } = fixture(11);
     await expect(
       service.resetBalance(actor, 'employee', {
         typeId: 'type',
@@ -65,7 +65,7 @@ describe('Leave resets', () => {
         reason: 'Reset',
       }),
     ).rejects.toThrow('Pending reservations');
-    expect(service.post).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
   });
   it('denies employee access', async () => {
     const { service } = fixture();
@@ -78,7 +78,7 @@ describe('Leave resets', () => {
     ).rejects.toThrow('Only authorized HR');
   });
   it('makes retries a no-op', async () => {
-    const { service, query } = fixture();
+    const { service, query, post } = fixture();
     query.mockImplementation(async (sql) =>
       sql.includes('FROM leave_balance_reset_runs')
         ? ([{ employee_id: 'employee', type_id: 'type' }] as never)
@@ -89,6 +89,6 @@ describe('Leave resets', () => {
       key: 'key',
       reason: 'Reset',
     });
-    expect(service.post).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
   });
 });

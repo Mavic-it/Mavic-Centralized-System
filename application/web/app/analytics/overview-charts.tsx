@@ -4,7 +4,7 @@ import { Bars, Trend, countAxis, periodLabel, totals } from './charts';
 import { humanize, number, type Panel } from './contracts';
 import css from './analytics.module.css';
 
-export type OverviewChartType = 'trend' | 'stacked' | 'status' | 'breakdown' | 'branch';
+export type OverviewChartType = 'trend' | 'stacked' | 'status' | 'breakdown' | 'branch' | 'heatmap';
 const palette = ['var(--primary)', 'var(--status-success)', 'var(--status-warning)', 'var(--status-danger)', 'var(--text-secondary)', 'var(--border-strong)'];
 
 export function statusTotals(rows: Panel['rows']) {
@@ -23,12 +23,13 @@ export function chartOptions(panel: Panel): OverviewChartType[] {
   }
   if (statuses.length) options.push('status');
   if (panel.breakdown?.values.length) options.push('breakdown');
+  if (panel.heatmap?.some(cell => cell.count > 0)) options.push('heatmap');
   if (new Set(panel.rows.map(row => row.branchId)).size > 1 && panel.id !== 'branches') options.push('branch');
   return options;
 }
 
 export const chartNames: Record<OverviewChartType, string> = {
-  trend: 'Record trend', stacked: 'Status over time', status: 'Status mix', breakdown: 'Category breakdown', branch: 'Compare branches',
+  trend: 'Record trend', stacked: 'Status over time', status: 'Status mix', breakdown: 'Category breakdown', branch: 'Compare branches', heatmap: 'Peak booking hours',
 };
 
 export function OverviewChart({ panel, view, selectedStatus, onStatus, range }: { panel: Panel; view: OverviewChartType; selectedStatus: string; onStatus: (status: string) => void; range?: { from: string; to: string; grouping: string } }) {
@@ -38,8 +39,32 @@ export function OverviewChart({ panel, view, selectedStatus, onStatus, range }: 
   if (view === 'stacked') return <StackedChart rows={panel.rows} statuses={statuses} selectedStatus={selectedStatus} onStatus={onStatus} grouping={range?.grouping} />;
   if (view === 'trend') return <Trend rows={visibleRows} {...range} />;
   if (view === 'breakdown' && panel.breakdown) return <CategoryChart title={panel.breakdown.title} values={panel.breakdown.values} />;
+  if (view === 'heatmap' && panel.heatmap) return <HeatmapChart values={panel.heatmap} />;
   if (view === 'branch') return <CategoryChart title="Records by branch" values={totals(visibleRows, 'branch')} />;
   return <p className={css.empty}>No chart data for these filters.</p>;
+}
+
+const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+export function HeatmapChart({ values }: { values: NonNullable<Panel['heatmap']> }) {
+  const counts = new Map(values.map(cell => [`${cell.day}:${cell.hour}`, cell.count]));
+  const total = values.reduce((sum, cell) => sum + cell.count, 0);
+  if (!total) return <p className={css.empty}>No confirmed reservation start times match these filters.</p>;
+  const peak = values.reduce((best, cell) => cell.count > best.count ? cell : best, values[0]);
+  const maximum = Math.max(1, peak.count);
+  return <div>
+    <h5>Peak booking hours</h5>
+    <p className={css.chartSummary}>{number(total)} confirmed or completed reservations by start hour, Manila time. Peak: <strong>{weekdays[peak.day - 1]} at {String(peak.hour).padStart(2, '0')}:00</strong> ({number(peak.count)}).</p>
+    <div className={css.heatmapScroll} tabIndex={0} role="region" aria-label="Reservation start hours heatmap; scroll horizontally if needed">
+      <div className={css.heatmapGrid}>
+        <span aria-hidden="true" />{Array.from({ length: 24 }, (_, hour) => <span key={hour} className={css.heatmapHour}>{hour % 3 === 0 ? String(hour).padStart(2, '0') : ''}</span>)}
+        {weekdays.map((day, index) => <div key={day} className={css.heatmapRow}><strong>{day.slice(0, 3)}</strong>{Array.from({ length: 24 }, (_, hour) => {
+          const count = counts.get(`${index + 1}:${hour}`) ?? 0;
+          const strength = count ? Math.max(16, Math.round(count / maximum * 80)) : 0;
+          return <span key={hour} className={css.heatmapCell} role="img" aria-label={`${day} ${String(hour).padStart(2, '0')}:00–${String((hour + 1) % 24).padStart(2, '0')}:00: ${number(count)} reservations`} title={`${day} ${String(hour).padStart(2, '0')}:00 · ${number(count)} reservations`} style={{ background: count ? `color-mix(in srgb, var(--primary) ${strength}%, var(--surface-subtle))` : 'var(--surface-subtle)', color: strength > 50 ? 'var(--primary-foreground)' : 'var(--foreground)' }}>{count || ''}</span>;
+        })}</div>)}
+      </div>
+    </div>
+  </div>;
 }
 
 export function StatusPieChart({ values, selectedStatus, onStatus }: { values: ReturnType<typeof statusTotals>; selectedStatus?: string; onStatus?: (status: string) => void }) {

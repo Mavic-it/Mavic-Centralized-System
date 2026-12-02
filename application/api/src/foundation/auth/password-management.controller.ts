@@ -21,7 +21,7 @@ export class PasswordManagementController {
 
   @Public() @Post('auth/password-reset-requests')
   request(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })) input: PasswordResetRequestDto, @Req() request: AuthenticatedRequest) {
-    const source = request.ip || request.socket.remoteAddress || 'unknown';
+    const source = request.ip || request.socket?.remoteAddress || 'unknown';
     return this.service.request(input.identifier, input.reason, source);
   }
 

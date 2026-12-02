@@ -20,6 +20,12 @@ export class AnalyticsService {
   constructor(private readonly db: DataSource, private readonly effectiveModules?: EffectiveModuleService) {}
 
   private async access(user: AuthUserContext, q: AnalyticsQuery) {
+    const selectedIds = q.branchIds?.split(',');
+    if ((q.branchId && selectedIds) || (selectedIds && (
+      selectedIds.length > 100 || new Set(selectedIds).size !== selectedIds.length ||
+      selectedIds.some(id => !/^[A-Za-z0-9_-]+$/.test(id))
+    )))
+      throw new BadRequestException('Select at most 100 distinct branches using one branch filter.');
     const overrides = await this.db.query<ModuleOverride[]>(
       'SELECT permission_key,effect FROM user_module_permissions WHERE user_id=$1', [user.userId]);
     const key = q.mode === 'hr' ? 'hr.dashboard' : 'workspace.overview';
@@ -33,26 +39,40 @@ export class AnalyticsService {
       branches = branches.filter(branch => dashboardScope.includes(branch.id));
     }
     if (q.branchId && !branches.some(b => b.id === q.branchId)) throw new ForbiddenException('Branch access denied or branch is inactive.');
+    if (selectedIds?.some(id => !branches.some(branch => branch.id === id))) throw new ForbiddenException('Branch access denied or branch is inactive.');
     const allowed = permittedCategories(user, overrides, q.mode);
     const categoryBranches = new Map<AnalyticsCategory, string[]>();
     for (const category of allowed) {
       const module = categoryModule[category];
       const effective = module && this.effectiveModules ? await this.effectiveModules.effectiveScope(user, module, false) : branches.map(branch => branch.id);
-      categoryBranches.set(category, branches.filter(branch => effective.includes(branch.id) && (!q.branchId || branch.id === q.branchId)).map(branch => branch.id));
+      categoryBranches.set(category, branches.filter(branch => effective.includes(branch.id) && (!q.branchId || branch.id === q.branchId) && (!selectedIds || selectedIds.includes(branch.id))).map(branch => branch.id));
     }
     const available = allowed.filter(category => (categoryBranches.get(category)?.length ?? 0) > 0);
     if (q.category !== 'all' && !available.includes(q.category)) throw new ForbiddenException('Report category access denied.');
-    return { overrides, branches, allowed: available, categoryBranches };
+    return { overrides, branches, allowed: available, categoryBranches, selectedIds };
   }
   async context(user: AuthUserContext, q: AnalyticsQuery) {
     const access = await this.access(user, q);
-    return { branches: access.branches, categories: access.allowed.map(id => ({ id, title: categoryInfo[id].title })), timeZone: 'Asia/Manila', today: manilaDate(),
+    let companies: { id: string; name: string; branchIds: string[] }[] = [];
+    if (access.branches.length > 1) {
+      try {
+        const rows = await this.db.query<{ id: string; name: string; branchId: string }[]>(`SELECT c.id,c.name,b.id AS "branchId" FROM branches b JOIN companies c ON c.id=b.company_id WHERE b.id=ANY($1::text[]) AND c.status='ACTIVE' ORDER BY c.name,b.name`, [access.branches.map(branch => branch.id)]);
+        for (const row of rows) {
+          let company = companies.find(company => company.id === row.id);
+          if (!company) { company = { id: row.id, name: row.name, branchIds: [] }; companies.push(company); }
+          company.branchIds.push(row.branchId);
+        }
+      } catch {
+        this.logger.warn('Dashboard company choices are unavailable.');
+      }
+    }
+    return { branches: access.branches, companies, categories: access.allowed.map(id => ({ id, title: categoryInfo[id].title })), timeZone: 'Asia/Manila', today: manilaDate(),
       notes: ['Inquiry reporting uses handling-branch ownership and excludes archived records and unverified legacy conversions.', 'Payroll, recruitment, training and performance metrics are outside the currently implemented HRIS scope.'] };
   }
   async data(user: AuthUserContext, query: AnalyticsQuery) {
     const q: AnalyticsQuery & { from: string; to: string } = Object.assign(new AnalyticsQuery(), query, reportingRange(query));
     const access = await this.access(user, q);
-    const branchIds = q.branchId ? [q.branchId] : access.branches.map(b => b.id);
+    const branchIds = q.branchId ? [q.branchId] : access.selectedIds ?? access.branches.map(b => b.id);
     const ids = q.category === 'all' ? access.allowed : [q.category];
     if (q.mode === 'overview') {
       const order: AnalyticsCategory[] = ['reservations', 'inquiries', 'spaces', 'workforce', 'inventory', 'tasks', 'attendance', 'leave', 'official-business', 'movements', 'assets', 'incidents', 'accounts', 'branches'];
@@ -84,6 +104,7 @@ export class AnalyticsService {
         }
         if (id === 'reservations') {
           const today = manilaDate();
+          panel.heatmap = await this.db.query<NonNullable<AnalyticsPanel['heatmap']>>(`SELECT EXTRACT(ISODOW FROM r.start_date_time AT TIME ZONE 'Asia/Manila')::int AS day,EXTRACT(HOUR FROM r.start_date_time AT TIME ZONE 'Asia/Manila')::int AS hour,count(*)::int AS count FROM reservations r WHERE r.branch_id=ANY($1::text[]) AND r.start_date_time>=($2::date::timestamp AT TIME ZONE 'Asia/Manila') AND r.start_date_time<(($3::date+1)::timestamp AT TIME ZONE 'Asia/Manila') AND r.status IN ('CONFIRMED','CHECKED_IN','CHECKED_OUT') AND ($4::text IS NULL OR r.status=$4) GROUP BY 1,2 ORDER BY 1,2`, [panelBranchIds, q.from, q.to, q.status || null]);
           const where = `r.branch_id=ANY($1::text[]) AND r.start_date_time>=($2::date::timestamp AT TIME ZONE 'Asia/Manila') AND r.start_date_time<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Manila') AND ($3::text IS NULL OR r.status=$3)`;
           const [total] = await this.db.query<{ count: number }[]>(`SELECT count(*)::int AS count FROM reservations r WHERE ${where}`, [panelBranchIds, today, q.status || null]);
           panel.reservationTotal = total.count;
@@ -102,7 +123,7 @@ export class AnalyticsService {
         if (error instanceof BadRequestException || error instanceof ForbiddenException) throw error;
         this.logger.error(`Analytics source failed: ${id}`);
         panel.state = 'unavailable'; panel.message = 'This data source could not be loaded. Refresh to retry.';
-        panel.rows = []; panel.metrics = []; delete panel.people; delete panel.reservations; delete panel.reservationTotal; delete panel.reservationPage; delete panel.breakdown;
+        panel.rows = []; panel.metrics = []; delete panel.people; delete panel.reservations; delete panel.reservationTotal; delete panel.reservationPage; delete panel.breakdown; delete panel.heatmap;
       }
       panels.push(panel);
     }

@@ -146,10 +146,10 @@ describe('AttendanceService', () => {
     );
 
     expect(transaction).toHaveBeenCalledOnce();
-    const auditInsert = managerQuery.mock.calls.find(([sql]) =>
-      sql.startsWith('INSERT INTO audit_logs'),
+    const auditInsert = (managerQuery.mock.calls as unknown as [string, unknown[]][]).find((call) =>
+      call[0].startsWith('INSERT INTO audit_logs'),
     );
     expect(auditInsert).toBeDefined();
-    expect(auditInsert?.[1]?.[3]).toContain('Corrected after manager review');
+    expect((auditInsert?.[1] as unknown[] | undefined)?.[3]).toContain('Corrected after manager review');
   });
 });

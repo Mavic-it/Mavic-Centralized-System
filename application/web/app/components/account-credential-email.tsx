@@ -66,31 +66,49 @@ export function CredentialRegenerationDialog({
 }) {
   return (
     <Modal
-      className={styles.modal}
+      className={`${styles.modal} ${styles.userAccessDialog} ${styles.credentialDialog}`}
       aria-labelledby="credential-email-title"
+      aria-describedby="credential-email-description"
       onClose={onClose}
       busy={pending}
     >
       <div className={styles.modalHeader}>
         <h2 id="credential-email-title">Regenerate & email credentials</h2>
       </div>
-      <p className={styles.modalCopy}>
-        Generate a new temporary password for {account.name} and email it to{" "}
-        <strong>{account.email}</strong>. The previous temporary password will
-        stop working and existing sessions will be signed out.
-      </p>
-      <p className={styles.fieldHint}>
-        The user must change the password on first sign-in. Provider acceptance
-        does not confirm inbox delivery. Allow 30 seconds between attempts; an
-        interrupted send can be retried after two minutes.
-      </p>
-      <FormLayout onSubmit={onSubmit} className={styles.accountForm}>
-        {error && (
-          <p className={styles.formError} role="alert">
-            {error}
+      <FormLayout
+        onSubmit={onSubmit}
+        className={styles.userAccessForm}
+        frame="flush"
+      >
+        <div className={styles.userAccessBody}>
+          <p
+            className={styles.userAccessIntro}
+            id="credential-email-description"
+          >
+            Generate a new temporary password for{" "}
+            <strong>{account.name}</strong> and email it to{" "}
+            <strong>{account.email}</strong>.
           </p>
-        )}
-        <div className={styles.modalActions}>
+          <div className={styles.credentialImpact} role="note">
+            <strong>What happens next</strong>
+            <p>
+              The previous temporary password will stop working and existing
+              sessions will be signed out.
+            </p>
+            <p>The user must change the new password on first sign-in.</p>
+          </div>
+          <p className={styles.credentialDeliveryNote}>
+            Provider acceptance does not confirm inbox delivery. Allow 30
+            seconds between attempts; an interrupted send can be retried after
+            two minutes.
+          </p>
+          {error && (
+            <p className={styles.formError} role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+        <footer className={styles.userAccessActions}>
           <button
             className={styles.secondaryButton}
             disabled={pending}
@@ -106,7 +124,7 @@ export function CredentialRegenerationDialog({
           >
             {pending ? "Sending credential email…" : "Regenerate & email"}
           </button>
-        </div>
+        </footer>
       </FormLayout>
     </Modal>
   );

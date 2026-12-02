@@ -130,12 +130,12 @@ describe('EmployeeDocumentService uploaded files', () => {
       ),
     ).resolves.toMatchObject({ requirementId: 'requirement-1', version: 3 });
 
-    const insert = managerQuery.mock.calls.find(([sql]) =>
-      sql.startsWith('INSERT INTO employee_documents'),
+    const insert = (managerQuery.mock.calls as unknown as [string, unknown[]][]).find((call) =>
+      call[0].startsWith('INSERT INTO employee_documents'),
     );
     expect(insert?.[0]).toContain('requirement_id');
-    expect(insert?.[1]?.[10]).toBe(3);
-    expect(insert?.[1]?.[11]).toBe('requirement-1');
+    expect((insert?.[1] as unknown[] | undefined)?.[10]).toBe(3);
+    expect((insert?.[1] as unknown[] | undefined)?.[11]).toBe('requirement-1');
     expect(
       managerQuery.mock.calls.some(([sql]) =>
         sql.startsWith('INSERT INTO audit_logs'),
@@ -193,7 +193,7 @@ describe('EmployeeDocumentService uploaded files', () => {
       ),
     ).resolves.toMatchObject({ requirementId: 'requirement-1', version: 2 });
 
-    const update = managerQuery.mock.calls.find(([sql]) =>
+    const update = (managerQuery.mock.calls as unknown as [string, unknown[]][]).find(([sql]) =>
       sql.startsWith('UPDATE employee_documents'),
     );
     expect(update?.[0]).not.toContain('file_data =');

@@ -58,7 +58,7 @@ export class UserProfileController {
       input,
       {
         ip: request.ip,
-        userAgent: request.headers['user-agent'],
+        userAgent: request.headers?.['user-agent'],
       },
     );
   }
@@ -102,7 +102,7 @@ export class UserProfileController {
       file.buffer,
       {
         ip: request.ip,
-        userAgent: request.headers['user-agent'],
+        userAgent: request.headers?.['user-agent'],
       },
     );
   }
@@ -113,7 +113,7 @@ export class UserProfileController {
   ): Promise<{ removed: true }> {
     return this.profiles.deleteProfilePicture(this.requireUserId(request), {
       ip: request.ip,
-      userAgent: request.headers['user-agent'],
+      userAgent: request.headers?.['user-agent'],
     });
   }
 

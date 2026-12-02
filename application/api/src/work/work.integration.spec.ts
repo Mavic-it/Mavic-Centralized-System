@@ -1657,7 +1657,8 @@ describe.runIf(process.env.WORK_DB_TEST === 'true')(
       await expect(act(id, staff, 'COMMENT')).rejects.toThrow();
       await expect(act(id, hr, 'RESOLVE')).rejects.toThrow('resolved');
       await act(id, hr, 'CLOSE', 'Finalized');
-      expect((await s.detail(staff, 'incidents', id)).closedAt).toBeTruthy();
+      const closedIncident = await s.detail(staff, 'incidents', id);
+      expect('closedAt' in closedIncident ? closedIncident.closedAt : null).toBeTruthy();
       await expect(act(id, staff, 'CLARIFY')).rejects.toThrow('closed');
       expect(
         (await s.detail(staff, 'incidents', id)).events.filter(

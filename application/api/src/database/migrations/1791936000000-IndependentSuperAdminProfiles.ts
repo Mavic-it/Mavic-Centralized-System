@@ -75,7 +75,7 @@ export class IndependentSuperAdminProfiles1791936000000
     `);
   }
 
-  async down(): Promise<void> {
+  async down(_queryRunner: QueryRunner): Promise<void> {
     // Preserve profile information if the application version is rolled back.
   }
 }

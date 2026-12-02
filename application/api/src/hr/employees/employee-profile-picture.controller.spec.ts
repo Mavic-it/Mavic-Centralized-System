@@ -31,7 +31,9 @@ describe('EmployeeProfilePictureController', () => {
       },
     } as AuthenticatedRequest;
     const file = {
+      originalname: 'employee.png',
       mimetype: 'image/png',
+      size: 8,
       buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     };
 
@@ -59,7 +61,9 @@ describe('EmployeeProfilePictureController', () => {
 
     await expect(
       controller.upload('employee-1', request, {
+        originalname: 'employee.png',
         mimetype: 'image/png',
+        size: 14,
         buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
@@ -79,7 +83,9 @@ describe('EmployeeProfilePictureController', () => {
 
     await expect(
       controller.upload('employee-1', request, {
+        originalname: 'invalid.png',
         mimetype: 'image/png',
+        size: 14,
         buffer: Buffer.from('not an image'),
       }),
     ).rejects.toBeInstanceOf(BadRequestException);

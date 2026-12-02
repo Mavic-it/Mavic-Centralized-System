@@ -6,23 +6,27 @@ import { BranchService } from '../branches/branches.service.js';
 import type { AuthUserContext } from './auth.context.js';
 import { EmailService } from '../../email/email.service.js';
 import { generateTemporaryPassword } from './temporary-password.js';
+import { InMemoryRateLimiter, type RateLimiter } from '../../security/persistent-rate-limiter.js';
 
 type Account = { id: string; email: string; name: string; role: string; branchId: string | null; status: string; passwordHash: string | null; employeeId: string | null };
 const GENERIC = 'Request submitted successfully. If the details match an account, your password reset request will be reviewed by Superadmin or IT.';
 
 @Injectable()
 export class PasswordManagementService {
-  private readonly attempts = new Map<string, number[]>();
-  private readonly changeAttempts = new Map<string, number[]>();
-  constructor(private readonly db: DataSource, private readonly auth: AuthService, private readonly branches: BranchService, private readonly email?: EmailService) {}
+  constructor(
+    private readonly db: DataSource,
+    private readonly auth: AuthService,
+    private readonly branches: BranchService,
+    private readonly email?: EmailService,
+    private readonly rateLimiter: RateLimiter = new InMemoryRateLimiter(),
+  ) {}
 
   async request(identifier: string, reason: string | undefined, source: string): Promise<{ message: string }> {
     const normalized = identifier.trim().toLowerCase();
     if (!normalized || normalized.length > 254 || reason && reason.length > 500) throw new BadRequestException('Check the account identifier and message.');
-    const now = Date.now();
-    const recent = (this.attempts.get(source) ?? []).filter((time) => now - time < 60 * 60 * 1000);
-    if (recent.length >= 5) return { message: GENERIC };
-    recent.push(now); this.attempts.set(source, recent);
+    if (!await this.rateLimiter.consume('password-reset-request', source, 5, 60 * 60)) {
+      return { message: GENERIC };
+    }
     const rows = await this.db.query<Account[]>(`SELECT u.id,u.email,u.name,u.role,u.branch_id AS "branchId",u.status,u.employee_id AS "employeeId"
       FROM users u LEFT JOIN employees e ON e.id=u.employee_id
       WHERE u.status='ACTIVE' AND (lower(u.email)=$1 OR lower(u.id::text)=$1 OR lower(u.employee_id::text)=$1 OR lower(e.employee_number)=$1) LIMIT 1`, [normalized]);
@@ -130,9 +134,9 @@ export class PasswordManagementService {
   }
 
   async changePassword(user: AuthUserContext, input: { currentPassword: string; newPassword: string; confirmPassword: string }) {
-    const recent = (this.changeAttempts.get(user.userId) ?? []).filter(time => Date.now() - time < 15 * 60 * 1000);
-    if (recent.length >= 10) throw new UnauthorizedException('Too many password verification attempts. Try again later.');
-    recent.push(Date.now()); this.changeAttempts.set(user.userId, recent);
+    if (!await this.rateLimiter.consume('password-change', user.userId, 10, 15 * 60)) {
+      throw new UnauthorizedException('Too many password verification attempts. Try again later.');
+    }
     if (input.newPassword !== input.confirmPassword) throw new BadRequestException('New passwords do not match.');
     validatePassword(input.newPassword);
     const rows = await this.db.query<Account[]>(`SELECT id,email,name,role,branch_id AS "branchId",status,password_hash AS "passwordHash",employee_id AS "employeeId",must_change_password AS "mustChangePassword",temporary_password_expires_at AS "temporaryPasswordExpiresAt" FROM users WHERE id=$1 AND status='ACTIVE'`, [user.userId]);
@@ -149,7 +153,7 @@ export class PasswordManagementService {
       await manager.query(`INSERT INTO audit_logs(id,user_id,branch_id,action,resource,details,created_at) VALUES($1,$2,$3,'PASSWORD_CHANGED','users',$4::jsonb,now())`, [randomUUID(), user.userId, user.branchId, JSON.stringify({ forced: Boolean(extended.mustChangePassword) })]);
     });
     await this.auth.revokeSessionsForUser(user.userId);
-    this.changeAttempts.delete(user.userId);
+    await this.rateLimiter.reset('password-change', user.userId);
     void this.sendPasswordChangedNotice(account.email, account.name);
     return { ok: true, requireLogin: true };
   }

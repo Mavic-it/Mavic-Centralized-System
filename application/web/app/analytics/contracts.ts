@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 export type AnalyticsMode = 'overview' | 'hr';
-export type Filters = { branchId: string; from: string; to: string; category: string; grouping: string; status: string; reservationPage: number };
+export type Filters = { branchId: string; branchIds?: string; from: string; to: string; category: string; grouping: string; status: string; reservationPage: number };
 const branch = z.object({ id: z.string(), name: z.string() });
-export const contextSchema = z.object({ branches: z.array(branch), categories: z.array(z.object({ id: z.string(), title: z.string() })), timeZone: z.string(), today: z.string(), notes: z.array(z.string()) });
+export const contextSchema = z.object({ branches: z.array(branch), companies: z.array(z.object({ id: z.string(), name: z.string(), branchIds: z.array(z.string()) })).optional(), categories: z.array(z.object({ id: z.string(), title: z.string() })), timeZone: z.string(), today: z.string(), notes: z.array(z.string()) });
 const row = z.object({ period: z.string(), branchId: z.string(), branch: z.string(), status: z.string(), count: z.number().finite(), amount: z.number().finite(), attention: z.number().finite() });
 const safeHref = z.string().refine(value => /^\/(?:employees|attendance|leave|reservations|inquiries|inventory|tasks|incidents|system\/users|branches)(?:[/?]|$)/.test(value));
 export const panelSchema = z.object({
@@ -11,6 +11,7 @@ export const panelSchema = z.object({
   state: z.enum(['ready', 'unavailable']), message: z.string().optional(), amountLabel: z.string().optional(), attentionLabel: z.string().optional(),
   metrics: z.array(z.object({ label: z.string(), value: z.number().finite(), definition: z.string() })), rows: z.array(row),
   breakdown: z.object({ title: z.string(), values: z.array(z.object({ label: z.string(), value: z.number().finite() })) }).optional(),
+  heatmap: z.array(z.object({ day: z.number().int().min(1).max(7), hour: z.number().int().min(0).max(23), count: z.number().int().nonnegative() })).optional(),
   people: z.array(z.object({ id: z.string(), name: z.string(), position: z.string(), department: z.string(), branch: z.string(), href: safeHref.optional() })).optional(),
   reservations: z.array(z.object({ id: z.string(), startAt: z.string(), customer: z.string().nullable(), room: z.string(), branch: z.string(), status: z.string() })).optional(), reservationTotal: z.number().optional(), reservationPage: z.number().optional(),
 });
@@ -34,7 +35,7 @@ export async function getAnalytics<T>(path: string, schema: z.ZodType<T>, signal
 }
 export function queryString(mode: AnalyticsMode, filters: Filters) {
   const params = new URLSearchParams({ mode });
-  for (const [key, value] of Object.entries(filters)) if (value !== '') params.set(key, String(value));
+  for (const [key, value] of Object.entries(filters)) if (value !== '' && value !== undefined) params.set(key, String(value));
   return params.toString();
 }
 export function datePreset(preset: string, today: string): Pick<Filters, 'from' | 'to'> {
@@ -43,6 +44,15 @@ export function datePreset(preset: string, today: string): Pick<Filters, 'from' 
   if (preset === 'today') return { from: today, to: today };
   if (preset === 'yesterday') return { from: shift(-1), to: shift(-1) };
   if (preset === 'month') return { from: `${today.slice(0, 7)}-01`, to: today };
+  if (preset === 'thisWeek') {
+    const day = date.getUTCDay();
+    return { from: shift(-((day + 6) % 7)), to: today };
+  }
+  if (preset === 'quarter') {
+    const month = Math.floor(date.getUTCMonth() / 3) * 3 + 1;
+    return { from: `${today.slice(0, 4)}-${String(month).padStart(2, '0')}-01`, to: today };
+  }
+  if (preset === 'year') return { from: `${today.slice(0, 4)}-01-01`, to: today };
   if (preset === 'lastMonth') {
     const end = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 0)).toISOString().slice(0, 10);
     return { from: `${end.slice(0, 7)}-01`, to: end };

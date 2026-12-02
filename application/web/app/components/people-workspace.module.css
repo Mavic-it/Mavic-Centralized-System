@@ -3129,3 +3129,130 @@
 .previewNotice { composes: note from './ui/guidance-motion.module.css'; }
 
 .accountScopeNote { composes: note from './ui/guidance-motion.module.css'; }
+
+/* User Access drawers keep their content readable and their actions in view. */
+.userAccessDialog .modalHeader {
+  margin-bottom: 0;
+}
+
+.credentialDialog:global(.app-modal[data-presentation="drawer"]) {
+  width: min(560px, 100vw) !important;
+}
+
+.userAccessDialog .userAccessForm.userAccessForm:global([data-form-layout="standard"]):global([data-form-frame="flush"]) {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.userAccessBody {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  flex: 1 0 auto;
+  min-width: 0;
+  padding: 24px;
+}
+
+.userAccessIntro {
+  color: var(--text-secondary);
+  font-size: calc(13px * var(--app-text-scale, 1));
+  line-height: 1.55;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.userAccessIntro strong {
+  color: var(--text-primary);
+}
+
+.userAccessDialog .formSection {
+  background: var(--surface);
+  border-radius: 12px;
+}
+
+.userAccessDialog .formSectionFields {
+  gap: 18px 16px;
+}
+
+.userAccessDialog .accountScopeNote {
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  gap: 10px;
+  padding: 14px;
+}
+
+.sharedBranchSummary {
+  display: grid;
+  flex: 1 1 230px;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.userAccessDialog .sharedBranchSummary strong {
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+
+.userAccessDialog .accountScopeNote > button {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+
+.credentialImpact {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text-secondary);
+  display: grid;
+  font-size: calc(13px * var(--app-text-scale, 1));
+  gap: 8px;
+  line-height: 1.5;
+  padding: 18px;
+}
+
+.credentialImpact strong {
+  color: var(--text-primary);
+  font-size: calc(14px * var(--app-text-scale, 1));
+}
+
+.credentialImpact p,
+.credentialDeliveryNote {
+  margin: 0;
+}
+
+.credentialDeliveryNote {
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.55;
+}
+
+.userAccessDialog:global(.app-modal[data-presentation="drawer"]) .userAccessForm.userAccessForm:global([data-form-layout="standard"]) > .userAccessActions.userAccessActions {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  margin: 0;
+  padding: 16px 24px;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+
+@media (max-width: 620px) {
+  .userAccessBody {
+    gap: 16px;
+    padding: 18px 16px;
+  }
+
+  .userAccessDialog:global(.app-modal[data-presentation="drawer"]) .userAccessForm.userAccessForm:global([data-form-layout="standard"]) > .userAccessActions.userAccessActions {
+    padding: 14px 16px;
+  }
+
+  .userAccessDialog .accountScopeNote > button {
+    margin-left: 0;
+  }
+}

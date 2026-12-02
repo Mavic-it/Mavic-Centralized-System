@@ -6,6 +6,7 @@ export type AnalyticsPanel = {
   state: 'ready' | 'unavailable'; message?: string; amountLabel?: string; attentionLabel?: string;
   metrics: AnalyticsMetric[]; rows: AggregateRow[];
   breakdown?: { title: string; values: { label: string; value: number }[] };
+  heatmap?: { day: number; hour: number; count: number }[];
   people?: { id: string; name: string; position: string; department: string; branch: string; href?: string }[];
   reservations?: { id: string; startAt: string; customer: string; room: string; branch: string; status: string }[];
   reservationTotal?: number;

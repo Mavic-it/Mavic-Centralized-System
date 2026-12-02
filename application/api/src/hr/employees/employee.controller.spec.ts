@@ -286,7 +286,7 @@ describe('EmployeeController sensitive-field filtering', () => {
     const list = vi.fn();
     const controller = new EmployeeController({
       list,
-    } as unknown as EmployeeService);
+    } as unknown as EmployeeService, new UserService());
     const request = {
       user: {
         userId: 'manager-1',

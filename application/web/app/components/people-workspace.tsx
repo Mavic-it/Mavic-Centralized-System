@@ -3405,7 +3405,7 @@ function UserAccessContent({
         <Modal
           aria-describedby="edit-account-role-description"
           aria-labelledby="edit-account-role-title"
-          className={`${styles.modal} ${directory.accountDialog}`}
+          className={`${styles.modal} ${directory.accountDialog} ${styles.userAccessDialog}`}
           onClose={() => setRoleEditTarget(null)}
           busy={isRoleUpdatePending}
         >
@@ -3422,168 +3422,195 @@ function UserAccessContent({
               type="button"
             />
           </div>
-          <p className={styles.modalCopy} id="edit-account-role-description">
-            Change access for {roleEditTarget.name}. Primary and work branches
-            come from the selected employee record. Use Edit shared work branches
-            to update branch access.
-          </p>
-          <FormLayout className={styles.accountForm} onSubmit={updateAccountRole}>
-            <fieldset className={styles.formSection}>
-              <legend>Access details</legend>
-              <div className={styles.formSectionFields}>
-                <label>
-                  <ModalFieldLabel required>Role</ModalFieldLabel>
-                  <select
-                    onChange={(event) => {
-                      const nextRole = event.target
-                        .value as WorkspaceAccount["role"];
-                      setEditRole(nextRole);
-                      if (
-                        !roleSupportsAllBranches(nextRole) &&
-                        roleFormBranchId === "ALL"
-                      ) {
-                        const employeeBranchId = linkedRoleEmployee?.branchId;
-                        const employeeBranchIsActive = (
-                          branchesQuery.data ?? []
-                        ).some((branch) => branch.id === employeeBranchId);
-                        setRoleEditBranchId(
-                          employeeBranchIsActive
-                            ? (employeeBranchId ?? "")
-                            : "",
-                        );
-                      }
-                    }}
-                    required
-                    value={editRole}
-                  >
-                    {currentRole === "SUPER_ADMIN" && (
-                      <option value="SUPER_ADMIN">Super Admin</option>
-                    )}
-                    <option value="IT_ADMIN">IT Admin</option>
-                    <option value="HR_ADMIN">HR Admin</option>
-                    {currentRole === "SUPER_ADMIN" && <option value="BRANCH_MANAGER">Branch Manager</option>}
-                    <option value="STAFF">Staff</option>
-                    <option value="EMPLOYEE">Employee</option>
-                  </select>
-                </label>
-                {editRole === "SUPER_ADMIN" ? (
-                  <div className={styles.accountScopeNote} role="note">
-                    <ShieldCheck aria-hidden="true" size={16} />
-                    <span>
-                      <strong>System-level access</strong>
-                      Super Admin has company-wide access and no required branch. The employee record is preserved.
-                    </span>
-                  </div>
-                ) : (
-                  <>
-                    <label>
-                      <ModalFieldLabel required>Employee</ModalFieldLabel>
-                      <select
-                        required
-                        value={roleFormEmployeeId}
-                        disabled={
-                          employeesQuery.isLoading || employeesQuery.isError
-                        }
-                        onChange={(event) => {
-                          const nextEmployeeId = event.target.value;
-                          const employee = (employeesQuery.data ?? []).find(
-                            (item) => item.id === nextEmployeeId,
+          <FormLayout
+            className={styles.userAccessForm}
+            frame="flush"
+            onSubmit={updateAccountRole}
+          >
+            <div className={styles.userAccessBody}>
+              <p
+                className={styles.userAccessIntro}
+                id="edit-account-role-description"
+              >
+                Change access for <strong>{roleEditTarget.name}</strong>. Branch
+                access follows the selected employee record.
+              </p>
+              <fieldset className={styles.formSection}>
+                <legend>Access details</legend>
+                <div className={styles.formSectionFields}>
+                  <label>
+                    <ModalFieldLabel required>Role</ModalFieldLabel>
+                    <select
+                      onChange={(event) => {
+                        const nextRole = event.target
+                          .value as WorkspaceAccount["role"];
+                        setEditRole(nextRole);
+                        if (
+                          !roleSupportsAllBranches(nextRole) &&
+                          roleFormBranchId === "ALL"
+                        ) {
+                          const employeeBranchId = linkedRoleEmployee?.branchId;
+                          const employeeBranchIsActive = (
+                            branchesQuery.data ?? []
+                          ).some((branch) => branch.id === employeeBranchId);
+                          setRoleEditBranchId(
+                            employeeBranchIsActive
+                              ? (employeeBranchId ?? "")
+                              : "",
                           );
-                          setRoleEditEmployeeId(nextEmployeeId);
-                          if (
-                            employee &&
-                            (branchesQuery.data ?? []).some(
-                              (branch) => branch.id === employee.branchId,
-                            )
-                          ) {
-                            setRoleEditBranchId(employee.branchId);
-                          }
-                        }}
-                      >
-                        <option value="">Select employee</option>
-                        {(employeesQuery.data ?? []).map((employee) => (
-                          <option key={employee.id} value={employee.id}>
-                            {employee.name} · {employee.employeeNumber}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <ModalFieldLabel required>
-                        Primary branch (from employee)
-                      </ModalFieldLabel>
-                      <select
-                        required
-                        value={roleFormBranchId}
-                        disabled={editFollowsEmployeeBranch || branchesQuery.isLoading || branchesQuery.isError}
-                        onChange={(event) =>
-                          setRoleEditBranchId(event.target.value)
                         }
-                      >
-                        <option value="">Select active branch</option>
-                        {!editFollowsEmployeeBranch && roleSupportsAllBranches(editRole) && (
-                          <option value="ALL">All branches</option>
-                        )}
-                        {(branchesQuery.data ?? [])
-                          .filter(
-                            (branch) =>
-                              !editFollowsEmployeeBranch ||
-                              branch.id === roleEmployee?.branchId,
-                          )
-                          .map((branch) => (
-                            <option key={branch.id} value={branch.id}>
-                              {branch.name}
+                      }}
+                      required
+                      value={editRole}
+                    >
+                      {currentRole === "SUPER_ADMIN" && (
+                        <option value="SUPER_ADMIN">Super Admin</option>
+                      )}
+                      <option value="IT_ADMIN">IT Admin</option>
+                      <option value="HR_ADMIN">HR Admin</option>
+                      {currentRole === "SUPER_ADMIN" && <option value="BRANCH_MANAGER">Branch Manager</option>}
+                      <option value="STAFF">Staff</option>
+                      <option value="EMPLOYEE">Employee</option>
+                    </select>
+                  </label>
+                  {editRole === "SUPER_ADMIN" ? (
+                    <div className={styles.accountScopeNote} role="note">
+                      <ShieldCheck aria-hidden="true" size={16} />
+                      <span>
+                        <strong>System-level access</strong>
+                        Super Admin has company-wide access and no required branch. The employee record is preserved.
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <label>
+                        <ModalFieldLabel required>Employee</ModalFieldLabel>
+                        <select
+                          required
+                          value={roleFormEmployeeId}
+                          disabled={
+                            employeesQuery.isLoading || employeesQuery.isError
+                          }
+                          onChange={(event) => {
+                            const nextEmployeeId = event.target.value;
+                            const employee = (employeesQuery.data ?? []).find(
+                              (item) => item.id === nextEmployeeId,
+                            );
+                            setRoleEditEmployeeId(nextEmployeeId);
+                            if (
+                              employee &&
+                              (branchesQuery.data ?? []).some(
+                                (branch) => branch.id === employee.branchId,
+                              )
+                            ) {
+                              setRoleEditBranchId(employee.branchId);
+                            }
+                          }}
+                        >
+                          <option value="">Select employee</option>
+                          {(employeesQuery.data ?? []).map((employee) => (
+                            <option key={employee.id} value={employee.id}>
+                              {employee.name} · {employee.employeeNumber}
                             </option>
                           ))}
-                      </select>
-                    </label>
-                    {editRole === "BRANCH_MANAGER" && roleEditTarget.role === "BRANCH_MANAGER" && currentRole === "SUPER_ADMIN" && (
-                      <div className={styles.accountScopeNote} role="note">
-                        <ShieldCheck aria-hidden="true" size={16} />
-                        <span>
-                          <strong>Shared work branches: {roleEmployee?.employment?.allWorkBranches ? "All current and future active branches" : (roleEmployee?.workBranches ?? roleEditTarget.accessibleBranches)?.map((branch) => branch.name).join(", ") || "None"}</strong>
-                          <button type="button" className={styles.secondaryButton} disabled={roleFormEmployeeId !== (roleEditTarget.employeeId ?? linkedRoleEmployee?.id)} onClick={() => { setRoleEditTarget(null); setAdminAccessTarget(roleEditTarget); }}>
+                        </select>
+                      </label>
+                      <label>
+                        <ModalFieldLabel required>
+                          Primary branch (from employee)
+                        </ModalFieldLabel>
+                        <select
+                          required
+                          value={roleFormBranchId}
+                          disabled={editFollowsEmployeeBranch || branchesQuery.isLoading || branchesQuery.isError}
+                          onChange={(event) =>
+                            setRoleEditBranchId(event.target.value)
+                          }
+                        >
+                          <option value="">Select active branch</option>
+                          {!editFollowsEmployeeBranch && roleSupportsAllBranches(editRole) && (
+                            <option value="ALL">All branches</option>
+                          )}
+                          {(branchesQuery.data ?? [])
+                            .filter(
+                              (branch) =>
+                                !editFollowsEmployeeBranch ||
+                                branch.id === roleEmployee?.branchId,
+                            )
+                            .map((branch) => (
+                              <option key={branch.id} value={branch.id}>
+                                {branch.name}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      {editRole === "BRANCH_MANAGER" && roleEditTarget.role === "BRANCH_MANAGER" && currentRole === "SUPER_ADMIN" && (
+                        <div className={styles.accountScopeNote} role="note">
+                          <ShieldCheck aria-hidden="true" size={16} />
+                          <div className={styles.sharedBranchSummary}>
+                            <strong>Shared work branches</strong>
+                            <span>
+                              {roleEmployee?.employment?.allWorkBranches
+                                ? "All current and future active branches"
+                                : (roleEmployee?.workBranches ??
+                                    roleEditTarget.accessibleBranches)
+                                    ?.map((branch) => branch.name)
+                                    .join(", ") || "None"}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className={styles.secondaryButton}
+                            disabled={
+                              roleFormEmployeeId !==
+                              (roleEditTarget.employeeId ?? linkedRoleEmployee?.id)
+                            }
+                            onClick={() => {
+                              setRoleEditTarget(null);
+                              setAdminAccessTarget(roleEditTarget);
+                            }}
+                          >
                             Edit shared work branches
                           </button>
-                        </span>
-                      </div>
-                    )}
-                    {employeesQuery.isError && (
-                      <div className={styles.queryError} role="alert">
-                        <span>Unable to load employee options.</span>
-                        <button
-                          className={styles.secondaryButton}
-                          disabled={employeesQuery.isFetching}
-                          onClick={() => void employeesQuery.refetch()}
-                          type="button"
-                        >
-                          {employeesQuery.isFetching ? "Retrying…" : "Retry"}
-                        </button>
-                      </div>
-                    )}
-                    {branchesQuery.isError && (
-                      <div className={styles.queryError} role="alert">
-                        <span>Unable to load active branches.</span>
-                        <button
-                          className={styles.secondaryButton}
-                          disabled={branchesQuery.isFetching}
-                          onClick={() => void branchesQuery.refetch()}
-                          type="button"
-                        >
-                          {branchesQuery.isFetching ? "Retrying…" : "Retry"}
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            </fieldset>
-            {actionError && (
-              <p className={styles.formError} role="alert">
-                {actionError}
-              </p>
-            )}
-            <div className={styles.modalActions}>
+                        </div>
+                      )}
+                      {employeesQuery.isError && (
+                        <div className={styles.queryError} role="alert">
+                          <span>Unable to load employee options.</span>
+                          <button
+                            className={styles.secondaryButton}
+                            disabled={employeesQuery.isFetching}
+                            onClick={() => void employeesQuery.refetch()}
+                            type="button"
+                          >
+                            {employeesQuery.isFetching ? "Retrying…" : "Retry"}
+                          </button>
+                        </div>
+                      )}
+                      {branchesQuery.isError && (
+                        <div className={styles.queryError} role="alert">
+                          <span>Unable to load active branches.</span>
+                          <button
+                            className={styles.secondaryButton}
+                            disabled={branchesQuery.isFetching}
+                            onClick={() => void branchesQuery.refetch()}
+                            type="button"
+                          >
+                            {branchesQuery.isFetching ? "Retrying…" : "Retry"}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </fieldset>
+              {actionError && (
+                <p className={styles.formError} role="alert">
+                  {actionError}
+                </p>
+              )}
+            </div>
+            <footer className={styles.userAccessActions}>
               <button
                 className={styles.secondaryButton}
                 disabled={isRoleUpdatePending}
@@ -3607,7 +3634,7 @@ function UserAccessContent({
               >
                 {isRoleUpdatePending ? "Saving role..." : "Save role"}
               </button>
-            </div>
+            </footer>
           </FormLayout>
         </Modal>
       )}

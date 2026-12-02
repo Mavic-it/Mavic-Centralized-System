@@ -115,7 +115,7 @@ describe('module access service',()=>{
   });
 
   it('applies delegated IT Admin bulk changes transactionally and rejects out-of-authority modules',async()=>{
-    const managerQuery=vi.fn(async(sql:string,params?:unknown[])=>{
+    const managerQuery=vi.fn(async(sql:string)=>{
       if(sql.includes('SELECT id,status')) return [{id:'target',status:'ACTIVE',role:'EMPLOYEE',branchId:'branch-a'}];
       return [];
     });
@@ -143,7 +143,7 @@ describe('module access service',()=>{
   it('prevents self escalation and branch-crossing account inspection',async()=>{
     const query=vi.fn(async(sql:string)=>sql.includes('FROM users')?[{id:'target',name:'Target',email:'target@example.test',role:'HR_ADMIN',employeeId:'e1',branchId:'branch-b',status:'ACTIVE'}]:[]);
     const service=new ModuleAccessService({query} as unknown as DataSource);
-    await expect(service.update('target',['hr.employees'],'ALLOW',actor('SUPER_ADMIN','target'))).rejects.toThrow(ForbiddenException);
+    await expect(service.update('target',['hr.employees'],'INHERIT',actor('SUPER_ADMIN','target'))).rejects.toThrow(ForbiddenException);
     await expect(service.effective('target',actor('IT_ADMIN'))).rejects.toThrow(ForbiddenException);
   });
   it('denies IT Admin access to branchless accounts and does not treat a legacy all-branches flag as global', async () => {

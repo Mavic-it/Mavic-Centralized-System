@@ -517,7 +517,12 @@ export function InquiryForm({
             <div className={css.formFields}>
               <label>
                 <span className={css.labelText}>
-                  Assigned staff {meta.permissions.assign ? required : null}
+                  Assigned staff
+                  {meta.permissions.assign ? (
+                    <span className={css.required} aria-hidden="true">
+                      *
+                    </span>
+                  ) : null}
                 </span>
                 {meta.permissions.assign ? (
                   <select

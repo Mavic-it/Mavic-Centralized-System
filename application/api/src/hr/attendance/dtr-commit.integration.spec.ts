@@ -53,7 +53,7 @@ describe.runIf(process.env.DTR_COMMIT_DB_TEST === 'true')('DTR commit PostgreSQL
         getContext: async () => ({ schedule: null, policy: DEFAULT_DTR_POLICY, active: true, holiday: null, leaveUnits: 0 }),
         getOverride: () => ({}), unmapped: 1, unmappedKeys: ['skip'], invalid: 0, outsideCutoff: 0,
       });
-      const result = await service.commit({ userId: 'actor', email: 'test@example.test', role: 'SUPER_ADMIN' }, 'batch', { branchId: 'branch', ...cutoff, mappings: [], overlap: 'REJECT', reason: 'Reviewed partial import' });
+      const result = await service.commit({ userId: 'actor', email: 'test@example.test', role: 'SUPER_ADMIN', branchId: null }, 'batch', { branchId: 'branch', ...cutoff, mappings: [], overlap: 'REJECT', reason: 'Reviewed partial import' });
       expect(result.saved).toBe(1);
       const batches = await runner.query(`SELECT template_snapshot, status FROM attendance_import_batches WHERE id='batch'`);
       expect(batches[0]).toEqual({ template_snapshot: original, status: 'COMMITTED' });

@@ -84,17 +84,29 @@ jobs:
 
 
   test:
-    name: API unit tests and type-safe build
+    name: Unit tests, typechecks and builds
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: oven-sh/setup-bun@v2
       - name: Install workspace dependencies
         id: install
         run: bun install --frozen-lockfile
+      - name: Typecheck API, including specs and E2E contracts
+        run: bunx tsc --noEmit -p tsconfig.json
+        working-directory: application/api
       - name: Run API unit tests
         run: bun run --filter api test
+      - name: Run web unit tests
+        run: bunx vitest run --maxWorkers=2
+        working-directory: application/web
+      - name: Run booking unit tests
+        run: node --test
+        working-directory: application/client-booking
       - name: Build API
         if: always() && steps.install.outcome == 'success'
         run: bun run --filter api build

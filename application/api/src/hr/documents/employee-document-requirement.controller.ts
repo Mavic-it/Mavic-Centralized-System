@@ -52,7 +52,7 @@ export class EmployeeDocumentRequirementController {
     return this.documents.createRequirement(branchId, input, {
       userId: request.user!.userId,
       ip: request.ip,
-      userAgent: request.get('user-agent'),
+      userAgent: request.headers?.['user-agent']?.toString(),
     });
   }
 
@@ -74,7 +74,7 @@ export class EmployeeDocumentRequirementController {
     return this.documents.updateRequirement(branchId, requirementId, input, {
       userId: request.user!.userId,
       ip: request.ip,
-      userAgent: request.get('user-agent'),
+      userAgent: request.headers?.['user-agent']?.toString(),
     });
   }
 
