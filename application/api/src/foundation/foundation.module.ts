@@ -90,7 +90,7 @@ import { SystemModulesController } from './companies/system-modules.controller.j
     {
       provide: PasswordManagementService,
       useFactory: (dataSource: DataSource, auth: AuthService, branches: BranchService, email: EmailService) =>
-        new PasswordManagementService(dataSource, auth, branches, email),
+        new PasswordManagementService(dataSource, auth, branches, email, new PostgresRateLimiter(dataSource)),
       inject: [getDataSourceToken(), AuthService, BranchService, EmailService],
     },
   ],

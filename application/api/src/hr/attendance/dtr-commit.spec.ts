@@ -31,7 +31,7 @@ describe('DTR commit original metadata', () => {
       getContext: async () => ({ schedule: null, policy: DEFAULT_DTR_POLICY, active: true, holiday: null, leaveUnits: 0 }),
       getOverride: () => ({}), unmapped: excluded.length, unmappedKeys: excluded, invalid: 0, outsideCutoff: 0,
     });
-    const result = await service.commit({ userId: 'actor', email: 'test@example.test', role: 'SUPER_ADMIN' }, 'batch', {
+    const result = await service.commit({ userId: 'actor', email: 'test@example.test', role: 'SUPER_ADMIN', branchId: null }, 'batch', {
       branchId: 'branch', ...original.cutoff, mappings: [], overlap: 'REJECT', reason: 'Reviewed partial import',
     });
     expect(result.saved).toBe(1);

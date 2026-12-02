@@ -99,7 +99,7 @@ export class EmployeeHrProfileController {
       {
         userId: user.userId,
         ip: request.ip,
-        userAgent: request.get('user-agent'),
+        userAgent: request.headers?.['user-agent']?.toString(),
       },
     );
     return user.role === 'BRANCH_MANAGER' ? this.hideSalary(profile) : profile;

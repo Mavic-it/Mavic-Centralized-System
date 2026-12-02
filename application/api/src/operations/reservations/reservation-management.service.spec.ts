@@ -49,7 +49,8 @@ describe('reservation management trust boundary', () => {
       })).rejects.toThrow('must belong to the same company');
       expect(query).toHaveBeenCalledWith(expect.stringContaining('destination.company_id=source.company_id'),
         ['other-company-branch', 'branch-1']);
-      expect(query.mock.calls.some(([sql]) => sql.includes('INSERT INTO reservations'))).toBe(false);
+      const calls = query.mock.calls as unknown as [string, unknown[]][];
+      expect(calls.some(([sql]) => sql.includes('INSERT INTO reservations'))).toBe(false);
     } finally { authorize.mockRestore(); owned.mockRestore(); }
   });
 

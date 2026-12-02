@@ -6,7 +6,7 @@ export class AuthMiddleware {
   constructor(private readonly authService: AuthService) {}
 
   async use(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
-    const cookieHeader = req.headers.cookie;
+    const cookieHeader = req.headers?.cookie;
     const token = this.authService.readSessionCookie(cookieHeader);
 
     if (!token) {

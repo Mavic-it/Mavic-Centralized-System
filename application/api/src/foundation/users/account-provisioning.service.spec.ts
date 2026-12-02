@@ -162,7 +162,7 @@ describe('Account provisioning credential delivery', () => {
   });
   it('checks IT Admin company scope inside credential preparation and before account creation', async () => {
     const { service, row, users, email, auth } = setup();
-    const itAdmin = { ...actor, role: 'IT_ADMIN' };
+    const itAdmin: AuthUserContext = { ...actor, role: 'IT_ADMIN' };
     await expect(service.create({ name: 'Other', email: 'other@example.test', role: 'STAFF', branchId: 'other-branch' }, itAdmin))
       .rejects.toThrow('Account company access denied');
     expect(users.createAccount).not.toHaveBeenCalled();

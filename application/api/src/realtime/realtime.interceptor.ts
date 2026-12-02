@@ -30,8 +30,8 @@ export class RealtimeInterceptor implements NestInterceptor {
     ]);
     const mutation =
       !!request.user &&
-      ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) &&
-      !/\/preview(?:\/|$)/.test(request.path) &&
+      ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method ?? 'GET') &&
+      !/\/preview(?:\/|$)/.test(request.path ?? '') &&
       !readOnly;
     return next.handle().pipe(
       tap({

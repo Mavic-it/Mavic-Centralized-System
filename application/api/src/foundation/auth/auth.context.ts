@@ -1,4 +1,4 @@
-import type { Request } from 'express';
+import type { IncomingHttpHeaders } from 'node:http';
 import type {
   PermissionScope,
   RoleName,
@@ -18,7 +18,15 @@ export type AuthUserContext = {
   moduleAccessMode?: 'VIEW' | 'EDIT';
 };
 
-export type AuthenticatedRequest = Request & {
+export type AuthenticatedRequest = {
   user?: AuthUserContext;
   path?: string;
+  method?: string;
+  headers?: IncomingHttpHeaders;
+  body?: Record<string, unknown>;
+  params?: Record<string, string>;
+  query?: Record<string, unknown>;
+  ip?: string;
+  socket?: { remoteAddress?: string };
+  get?: (header: string) => string | undefined;
 };

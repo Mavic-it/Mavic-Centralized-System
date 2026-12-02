@@ -19,7 +19,7 @@ describe('business data is stored via PostgreSQL rather than process memory', ()
     const inquiries = new InquiryService(db);
     const reporting = new ReportService(db);
 
-    await inventory.listItems({branchId:'branch-one'},['branch-one']);
+    await inventory.listItems({branchId:'branch-one',page:1,pageSize:50},['branch-one']);
     await assets.list('branch-one');
     await customers.list('branch-one');
     await inquiries.list();

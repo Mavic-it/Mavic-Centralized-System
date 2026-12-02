@@ -90,7 +90,7 @@ export class EmployeeWorkflowController {
     return this.attendance.assignEmployeeWorkSchedule(employeeId, input, {
       userId: request.user!.userId,
       ip: request.ip,
-      userAgent: request.get('user-agent'),
+      userAgent: request.headers?.['user-agent']?.toString(),
     });
   }
 

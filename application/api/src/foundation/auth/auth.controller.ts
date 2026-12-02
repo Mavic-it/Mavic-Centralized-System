@@ -107,7 +107,7 @@ export class AuthController {
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })) input: BranchContextDto,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const token = this.authService.readSessionCookie(request.headers.cookie);
+    const token = this.authService.readSessionCookie(request.headers?.cookie);
     if (!request.user || !token) throw new UnauthorizedException('Authentication required');
     const nextToken = await this.authService.switchBranchSelection(token, input);
     response.setHeader('Set-Cookie', this.authService.createSessionCookie(nextToken));

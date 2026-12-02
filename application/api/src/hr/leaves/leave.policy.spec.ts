@@ -18,12 +18,21 @@ describe('Simple leave validation', () => {
       probationary: null,
       regularizationDate: null,
     };
-    const policy = {
+    const policy: Policy = {
+      annualDays: 5,
+      paid: true,
       eligibility: 'REGULAR',
+      frequency: 'ANNUAL',
+      halfDay: true,
+      attachmentRule: 'OPTIONAL',
+      automaticAllocation: false,
+      blockInsufficient: true,
       employmentTypes: [],
       minimumServiceMonths: 0,
       branchId: null,
-    } as Policy;
+      allowApprovedCancellation: true,
+      carryover: 'NONE',
+    };
     expect(employmentEligible(employee, policy, '2026-11-06')).toBe(true);
     expect(
       employmentEligible(

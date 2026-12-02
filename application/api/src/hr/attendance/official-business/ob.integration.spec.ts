@@ -119,7 +119,7 @@ describe.runIf(process.env.DTR_DB_TEST === 'true')(
           expect((await service.context(manager)).canFile).toBe(true);
           const selfRequest = await service.submit(manager, { ...input, submissionKey: randomUUID() });
           expect((await service.detail(manager, selfRequest.id)).canReview).toBe(true);
-          await expect(service.decide({ ...manager, branchId: other, branchIds: [other], scope: 'SELECTED' }, selfRequest.id, { version: 1, action: 'APPROVE', comment: 'Wrong branch' })).rejects.toThrow();
+          await expect(service.decide({ ...manager, branchId: other, branchIds: [other], scope: 'BRANCH' }, selfRequest.id, { version: 1, action: 'APPROVE', comment: 'Wrong branch' })).rejects.toThrow();
           await service.decide(manager, selfRequest.id, { version: 1, action: 'APPROVE', comment: 'Own field assignment' });
           const approved = await service.detail(manager, selfRequest.id);
           expect(approved.status).toBe('APPROVED');
@@ -157,7 +157,11 @@ describe.runIf(process.env.DTR_DB_TEST === 'true')(
         expect(rangeResult.ids).toHaveLength(3);
         expect(await service.submitRange(filer, rangeInput)).toEqual(rangeResult);
         await expect(service.submitRange(filer, { ...rangeInput, endDate: futureDate(17) })).rejects.toThrow("Submission key reused");
-        for (const id of rangeResult.ids) {
+        const rangeIds = 'ids' in rangeResult && Array.isArray(rangeResult.ids)
+          ? rangeResult.ids as string[]
+          : null;
+        if (!rangeIds) throw new Error('Expected range response');
+        for (const id of rangeIds) {
           await service.decide(reviewer, id, { version: 1, action: 'APPROVE', comment: 'Daily assignment approved' });
           expect((await service.detail(filer, id)).preview.obCreditedMinutes).toBe(540);
         }

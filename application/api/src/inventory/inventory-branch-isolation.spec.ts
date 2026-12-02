@@ -48,7 +48,8 @@ describe('inventory branch isolation', () => {
     const query = vi.fn(async (_sql: string, _parameters: unknown[] = []) => []);
     const service = new InventoryService({ query } as unknown as DataSource);
     await service.listItems({ page: 1, pageSize: 50 }, ['assigned'], true);
-    for (const [sql, parameters] of query.mock.calls) {
+    for (const call of query.mock.calls as unknown as [string, unknown[]][]) {
+      const [sql, parameters] = call;
       expect(sql).toContain('EXISTS (SELECT 1 FROM inventory_balances visible');
       expect(parameters[0]).toEqual(['assigned']);
     }

@@ -187,7 +187,7 @@ describe.skipIf(process.env.RUN_DATABASE_MIGRATION_TESTS !== 'true')(
         email: 'change@example.test',
         password: temporary,
       });
-      expect(auth.validateSession(token).valid).toBe(true);
+      expect((await auth.validateSession(token)).valid).toBe(true);
       await passwords.changePassword(
         { ...actor, userId: result.data.id, email: 'change@example.test' },
         {
@@ -196,7 +196,7 @@ describe.skipIf(process.env.RUN_DATABASE_MIGRATION_TESTS !== 'true')(
           confirmPassword: 'ChangedStrongPass123!',
         },
       );
-      expect(auth.validateSession(token).valid).toBe(false);
+      expect((await auth.validateSession(token)).valid).toBe(false);
       const stored = await users.findByEmail('change@example.test');
       expect(stored?.mustChangePassword).toBe(false);
       expect(stored?.temporaryPasswordExpiresAt).toBeNull();

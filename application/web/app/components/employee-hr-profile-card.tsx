@@ -375,7 +375,7 @@ export default function EmployeeHrProfileCard({
                   </select>
                 </label>
                 <label>
-                  Probationary
+                  Provisionary
                   <select
                     defaultValue={
                       standardEmployment

@@ -8,6 +8,19 @@ import type { PublicAvailabilityQuery, PublicBookingDto, PublicSpaceQuery, Publi
 import { publicReservationBranch } from './public-booking-availability.js';
 
 type Row = Record<string, unknown>;
+type ReceiptRow = {
+  reference: string;
+  status: string;
+  paymentRequired: boolean;
+  amount: number;
+  paymentDeadline: string | null;
+  public_key_hash: string | null;
+  startAt: string;
+  endAt: string;
+  guestCount: number;
+  branchName: string;
+  spaceName: string;
+};
 const eligible = `r.public_bookable AND r.is_active AND b.is_active AND ${publicReservationBranch('b')} AND r.status NOT IN ('MAINTENANCE','INACTIVE') AND r.type IN ('MEETING_ROOM','CONFERENCE_ROOM','COWORKING_DESK')`;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -101,7 +114,7 @@ export class PublicBookingService {
         maxAdvanceDays: Number(policy?.max_advance_days ?? 365), autoConfirm: Boolean(policy?.auto_confirm), slotMinutes: 30 } };
   }
   private async receipt(m: EntityManager, id: string) {
-    const rows = await m.query<Row[]>(`SELECT r.reference,r.status,r.manual_payment_required AS "paymentRequired",r.amount::float AS amount,
+    const rows = await m.query<ReceiptRow[]>(`SELECT r.reference,r.status,r.manual_payment_required AS "paymentRequired",r.amount::float AS amount,
       r.payment_deadline AS "paymentDeadline",r.public_key_hash,r.start_date_time AS "startAt",r.end_date_time AS "endAt",
       r.guest_count AS "guestCount",b.name AS "branchName",s.name AS "spaceName"
       FROM reservations r JOIN branches b ON b.id=r.branch_id JOIN rooms s ON s.id=r.room_id WHERE r.id=$1`, [id]);

@@ -406,9 +406,8 @@ describe('UserService account lifecycle', () => {
   });
 
   it('reports linked accounts from either employee ID or matching email', async () => {
-    const dataSource = {
-      query: vi.fn().mockResolvedValue([{ exists: true }]),
-    } as unknown as DataSource;
+    const query = vi.fn().mockResolvedValue([{ exists: true }]);
+    const dataSource = { query } as unknown as DataSource;
 
     await expect(
       new UserService(dataSource).hasAccountForEmployee(
@@ -416,7 +415,7 @@ describe('UserService account lifecycle', () => {
         'Employee@Example.Test',
       ),
     ).resolves.toBe(true);
-    expect(dataSource.query).toHaveBeenCalledWith(
+    expect(query).toHaveBeenCalledWith(
       expect.stringContaining('employee_id = $1 OR LOWER(email) = $2'),
       ['employee-1', 'employee@example.test'],
     );

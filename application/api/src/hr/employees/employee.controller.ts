@@ -112,7 +112,7 @@ export class EmployeeController {
         userId: user.userId,
         role: user.role,
         ip: request.ip,
-        userAgent: request.headers['user-agent'],
+        userAgent: request.headers?.['user-agent'],
       },
     );
     if (this.profiles) {
@@ -136,7 +136,7 @@ export class EmployeeController {
         {
           userId: user.userId,
           ip: request.ip,
-          userAgent: request.headers['user-agent'],
+          userAgent: request.headers?.['user-agent'],
         },
       );
     }
@@ -216,7 +216,7 @@ export class EmployeeController {
         userId: request.user?.userId,
         role: request.user?.role,
         ip: request.ip,
-        userAgent: request.headers['user-agent'],
+        userAgent: request.headers?.['user-agent'],
         effectiveDate: input.effectiveDate,
       },
     );
@@ -259,7 +259,7 @@ export class EmployeeController {
         userId: request.user?.userId,
         role: request.user?.role,
         ip: request.ip,
-        userAgent: request.headers['user-agent'],
+        userAgent: request.headers?.['user-agent'],
       },
     );
     if (!employee) throw new NotFoundException('Employee not found.');
@@ -295,7 +295,7 @@ export class EmployeeController {
     const updated = await this.service.removeLegacyDocument(id, index, {
       userId: request.user?.userId,
       ip: request.ip,
-      userAgent: request.headers['user-agent'],
+      userAgent: request.headers?.['user-agent'],
     });
     if (!updated) throw new NotFoundException('Employee not found.');
     return updated;
@@ -312,7 +312,7 @@ export class EmployeeController {
     const employee = await this.service.addDocument(id, input, {
       userId: request.user?.userId,
       ip: request.ip,
-      userAgent: request.headers['user-agent'],
+      userAgent: request.headers?.['user-agent']?.toString(),
     });
     if (!employee) throw new NotFoundException('Employee not found.');
     return employee;

@@ -42,7 +42,7 @@ export class RealtimeController {
   @Sse('events')
   stream(@Req() request: AuthenticatedRequest): Observable<MessageEvent> {
     const user = request.user;
-    const token = this.auth.readSessionCookie(request.headers.cookie);
+    const token = this.auth.readSessionCookie(request.headers?.cookie);
     if (!user || !token)
       throw new HttpException('Authentication required.', 401);
     const count = this.connections.get(user.userId) ?? 0;

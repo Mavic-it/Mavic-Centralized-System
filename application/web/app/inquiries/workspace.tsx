@@ -757,7 +757,7 @@ function Content({ section }: { section: InquirySection }) {
               This affects {selected.length} records and retains their history.
             </p>
             <label>
-              Reason
+              Reason <span aria-hidden="true">*</span>
               <input required name="reason" maxLength={1000} />
             </label>
             <div className={css.actions}>

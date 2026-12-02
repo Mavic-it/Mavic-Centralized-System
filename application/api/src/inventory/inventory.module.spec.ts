@@ -126,7 +126,7 @@ describe("inventory foundation", () => {
     const item: InventoryItem = {
       id:"item-one",name:"Paper",sku:"PAPER-1",description:null,categoryId:"category-one",category:"Office",
       itemType:"CONSUMABLE",trackingMethod:"QUANTITY",unit:"REAM",reorderThreshold:0,maximumStockThreshold:null,
-      purchasePrice:"25.00",status:"ACTIVE",onHand:2,reserved:0,quarantined:0,available:2,inTransit:0,registered:true,
+      purchasePrice:25,status:"ACTIVE",onHand:2,reserved:0,quarantined:0,available:2,inTransit:0,registered:true,
     };
     const listItems = vi.fn().mockResolvedValue({items:[item],total:1,page:1,pageSize:50});
     const controller = new InventoryController({listItems} as unknown as InventoryService,new AuthorizationService());
@@ -135,6 +135,6 @@ describe("inventory foundation", () => {
     expect(staffResult.items[0]).not.toHaveProperty("purchasePrice");
     const admin = { ...branchUser(),role:"SUPER_ADMIN" as const,scope:"ALL" as const };
     const adminResult = await controller.items({user:admin} as unknown as AuthenticatedRequest,query);
-    expect(adminResult.items[0]).toHaveProperty("purchasePrice","25.00");
+    expect(adminResult.items[0]).toHaveProperty("purchasePrice",25);
   });
 });

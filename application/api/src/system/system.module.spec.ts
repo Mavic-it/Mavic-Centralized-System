@@ -30,14 +30,14 @@ describe('MSPACES system module', () => {
       }
       if (sql.includes('INSERT INTO branch_settings')) {
         settingRows.set(
-          `${parameters[0]}:${parameters[1]}`,
+          `${String(parameters[0])}:${String(parameters[1])}`,
           JSON.parse(String(parameters[2])),
         );
         return [];
       }
       if (sql.includes('FROM branch_settings')) {
         return Array.from(settingRows.entries())
-          .filter(([key]) => key.startsWith(`${parameters[0]}:`))
+          .filter(([key]) => key.startsWith(`${String(parameters[0])}:`))
           .map(([key, value]) => ({
             settingKey: key.slice(String(parameters[0]).length + 1),
             settingValue: value,

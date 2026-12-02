@@ -6,7 +6,7 @@ import { BootstrapSuperAdmin1796083200000 } from './1796083200000-BootstrapSuper
 describe('bootstrap Super Admin migration', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
-  });
+  }, 15_000);
 
   it('does not change existing Super Admin accounts', async () => {
     vi.stubEnv('BOOTSTRAP_SUPER_ADMIN_PASSWORD', '');

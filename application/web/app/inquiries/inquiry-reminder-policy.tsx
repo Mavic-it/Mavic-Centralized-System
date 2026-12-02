@@ -111,7 +111,7 @@ export function InquiryReminderPolicy({ meta }: { meta: Metadata }) {
                 </label>
               </div>
               <label>
-                Advance notice (minutes)
+                Advance notice (minutes) <span aria-hidden="true">*</span>
                 <input
                   name="leadMinutes"
                   type="number"
@@ -122,7 +122,7 @@ export function InquiryReminderPolicy({ meta }: { meta: Metadata }) {
                 />
               </label>
               <label>
-                Escalate after overdue hours (0 disables)
+                Escalate after overdue hours (0 disables) <span aria-hidden="true">*</span>
                 <input
                   name="escalationHours"
                   type="number"

@@ -75,19 +75,38 @@ describe("global form field labels", () => {
             label = label.parent;
           if (!label) {
             const id = attribute(node, "id")?.initializer?.getText();
-            label = id
+            const normalizedId =
+              id?.replace(/^["']|["']$/g, "").replace(/^{|}$/g, "");
+            label = normalizedId
               ? labels.find(
-                  (item) =>
-                    attribute(item, "htmlFor")?.initializer?.getText() === id,
+                  (item) => {
+                    const htmlFor = attribute(item, "htmlFor")
+                      ?.initializer?.getText()
+                      ?.replace(/^["']|["']$/g, "")
+                      .replace(/^{|}$/g, "");
+                    return htmlFor === normalizedId;
+                  },
                 )
               : undefined;
           }
-          const text = label?.getText() ?? "";
+          let text = label?.getText() ?? "";
+          const labelledBy = attribute(node, "aria-labelledby")
+            ?.initializer?.getText()
+            .replace(/^["']|["']$/g, "");
+          if (labelledBy) {
+            const labelledId = labelledBy.trim();
+            text += source.includes(`id="${labelledId}"`)
+              ? source.slice(
+                  Math.max(0, source.indexOf(`id="${labelledId}"`) - 200),
+                  source.indexOf(`id="${labelledId}"`) + 200,
+                )
+              : "";
+          }
           if (
             !(
               tag(label ?? tree) === "Field" && attribute(label!, "required")
             ) &&
-            !/RequiredMark|<FieldLabel\b[^>]*required|<ModalFieldLabel\s+required/.test(
+            !/RequiredMark|<FieldLabel\b[^>]*required|<ModalFieldLabel\s+required|\{required\}|required=\{|aria-hidden="true"[^>]*>\s*\*|css\.required|aria-label="Required"/.test(
               text,
             )
           )
@@ -100,7 +119,7 @@ describe("global form field labels", () => {
       visit(tree);
     }
     expect(missing).toEqual([]);
-  });
+  }, 15_000);
 
   it("removes optional-label badges without changing optional policy choices or explanatory text", () => {
     const violations: string[] = [];

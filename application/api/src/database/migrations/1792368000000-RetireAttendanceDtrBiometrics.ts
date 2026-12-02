@@ -28,7 +28,7 @@ export class RetireAttendanceDtrBiometrics1792368000000
     }
   }
 
-  async down(): Promise<void> {
+  async down(_queryRunner: QueryRunner): Promise<void> {
     throw new Error(
       'Attendance DTR and biometric data was permanently removed. Restore a pre-migration database backup to recover it; this migration is forward-only.',
     );

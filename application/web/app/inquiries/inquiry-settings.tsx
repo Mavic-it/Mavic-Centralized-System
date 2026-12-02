@@ -85,7 +85,7 @@ export function InquirySettings({
             </select>
           </label>
           <label>
-            Label
+            Label <span aria-hidden="true">*</span>
             <input
               name="label"
               required

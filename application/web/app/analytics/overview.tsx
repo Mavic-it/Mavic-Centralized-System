@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ArrowUpRight, X } from 'lucide-react';
 import { Modal } from '../components/ui/modal';
 import { AnalyticsTable } from './panel';
-import { chartNames, chartOptions, OverviewChart, statusTotals } from './overview-charts';
+import { chartNames, chartOptions, OverviewChart, statusTotals, type OverviewChartType } from './overview-charts';
 import { humanize, number, type AnalyticsContext, type Filters, type Panel } from './contracts';
 import css from './analytics.module.css';
 import { replaceWorkspaceSearchParams } from '../lib/replace-workspace-search-params';
@@ -53,19 +53,19 @@ export function OverviewReport({ panels, context, filters, onChange, retry }: { 
   </>;
 }
 
-export function OverviewModule({ panel, filters, retry, highlighted, singleChart = false }: { panel: Panel; filters: Filters; retry: () => void; highlighted: boolean; singleChart?: boolean }) {
+export function OverviewModule({ panel, filters, retry, highlighted, singleChart = false, preferredChart, headingLevel = 3 }: { panel: Panel; filters: Filters; retry: () => void; highlighted: boolean; singleChart?: boolean; preferredChart?: OverviewChartType; headingLevel?: 3 | 4 }) {
   const [statusChoice, setStatusChoice] = useState('');
   const [chartChoice, setChartChoice] = useState<string>('');
   const [detailsOpen, setDetailsOpen] = useState(false);
   const options = chartOptions(panel);
-  const preferredChart = options.includes('breakdown') ? 'breakdown' : options.includes('trend') ? 'trend' : options.includes('status') ? 'status' : options[0];
-  const activeChart = options.find(option => option === chartChoice) ?? preferredChart;
+  const defaultChart = preferredChart && options.includes(preferredChart) ? preferredChart : options.includes('breakdown') ? 'breakdown' : options.includes('trend') ? 'trend' : options.includes('status') ? 'status' : options[0];
+  const activeChart = options.find(option => option === chartChoice) ?? defaultChart;
   const visibleCharts = singleChart ? options.filter(option => option === activeChart) : options;
   const selectedStatus = statusTotals(panel.rows).some(status => status.key === statusChoice) ? statusChoice : '';
   const tablePanel = selectedStatus ? { ...panel, rows: panel.rows.filter(row => row.status === selectedStatus) } : panel;
   const inlineMetrics = panel.metrics.filter(metric => panel.id === 'workforce' || metric.label !== panel.attentionLabel).slice(highlighted ? 1 : 0, highlighted ? 3 : 2);
   return <div className={css.insightPanel}>
-    <div className={css.panelHeading}><div><p className={css.eyebrow}>{panel.snapshot ? 'Current snapshot' : `${filters.from} to ${filters.to}`}</p><h3>{panel.title}</h3></div>{panel.href && <Link href={panel.href}>Open module <ArrowUpRight size={15} aria-hidden="true" /></Link>}</div>
+    <div className={css.panelHeading}><div><p className={css.eyebrow}>{panel.snapshot ? 'Current snapshot' : `${filters.from} to ${filters.to}`}</p>{headingLevel === 4 ? <h4>{panel.title}</h4> : <h3>{panel.title}</h3>}</div>{panel.href && <Link href={panel.href}>Open module <ArrowUpRight size={15} aria-hidden="true" /></Link>}</div>
     {panel.state === 'unavailable' ? <div className={css.error} role="alert"><p>{panel.message}</p><button type="button" onClick={retry}>Retry {panel.title.toLowerCase()}</button></div> : <>
       {inlineMetrics.length > 0 && <div className={css.insightMetrics}>{inlineMetrics.map(metric => <div key={metric.label} title={metric.definition}><span>{metric.label}</span><strong>{number(metric.value)}</strong></div>)}</div>}
       {options.length > 0 ? <details open className={css.chartDisclosure}>

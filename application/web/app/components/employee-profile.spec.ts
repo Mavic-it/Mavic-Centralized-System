@@ -36,12 +36,16 @@ describe("employee profile record normalization", () => {
 
 describe("employee file section layout", () => {
   it("shows employment work information by default and switches sections from buttons", () => {
-    expect(workspace).toMatch(
-      /useState<EmployeeProfileSectionId>\(\(\) =>\s*searchParams\.get\("section"\) === "documents"\s*\? "documents"\s*:\s*"work-information"/,
+    expect(workspace).toContain("const activeProfileSection");
+    expect(workspace).toContain(
+      'requestedProfileSection as EmployeeProfileSectionId',
+    );
+    expect(workspace).toContain(
+      'section: id === "work-information" ? null : id',
     );
     expect(workspace).toContain('title="Employment & HR Profile"');
-    expect(workspace).toContain('aria-label="Employee file sections"');
-    expect(workspace).toContain("setActiveProfileSection(section.id)");
+    expect(workspace).toContain('label="Employee file sections"');
+    expect(workspace).toContain("selectEmployeeProfileSection(id as EmployeeProfileSectionId)");
     expect(workspace).toContain("<EmployeeHrProfileCard");
     expect(workspace).toContain("embedded");
     expect(workspace).not.toContain('label: "Available balance"');
@@ -72,14 +76,14 @@ describe("employee file section layout", () => {
 
 describe("My portal section layout", () => {
   it("opens personal and employment details and provides each portal section", () => {
-    expect(workspace).toMatch(/useState<PortalSectionId>\("profile"\)/);
-    expect(workspace).toContain('aria-label="My portal sections"');
-    expect(workspace).toContain('label: "Personal & employment details"');
+    expect(workspace).toContain("portalSectionFromSearchParam");
+    expect(workspace).toContain('label="My profile sections"');
+    expect(workspace).toContain('label: "Employment & HR Profile"');
     expect(workspace).not.toContain('label: "My requests"');
     expect(workspace).not.toContain('label: "Schedule & attendance"');
     expect(workspace).toContain('label: "Payslips"');
-    expect(workspace).toContain('label: "My documents"');
+    expect(workspace).toContain('label: "Documents"');
     expect(workspace).not.toContain('label: "Announcements & notifications"');
-    expect(workspace).toContain("setActivePortalSection(section.id)");
+    expect(workspace).toContain('router.push(`/me?section=${id}`');
   });
 });

@@ -310,7 +310,7 @@ export function InquiryDetail({
                   >
                     <h3>Confirm service conversion</h3>
                     <label>
-                      Confirmation evidence
+                      Confirmation evidence <span className={css.required}>*</span>
                       <textarea required name="evidence" maxLength={5000} />
                     </label>
                     <button disabled={busy}>Confirm successful service</button>
@@ -344,7 +344,7 @@ export function InquiryDetail({
                           }}
                         >
                           <label>
-                            Result
+                            Result <span className={css.required}>*</span>
                             <input required name="result" maxLength={5000} />
                           </label>
                           <select aria-label="Follow-up outcome" name="status">
@@ -373,7 +373,7 @@ export function InquiryDetail({
                             }}
                           >
                             <label>
-                              New due date and time
+                              New due date and time <span className={css.required}>*</span>
                               <input
                                 required
                                 name="dueAt"
@@ -381,7 +381,7 @@ export function InquiryDetail({
                               />
                             </label>
                             <label>
-                              Rescheduling reason
+                              Rescheduling reason <span className={css.required}>*</span>
                               <input required name="reason" maxLength={1000} />
                             </label>
                             <button disabled={busy}>Save new schedule</button>
@@ -405,7 +405,7 @@ export function InquiryDetail({
                   >
                     <div className={css.detailFields}>
                       <label>
-                        Next action
+                        Next action <span className={css.required}>*</span>
                         <input name="description" required maxLength={1000} />
                       </label>
                       <label>
@@ -436,7 +436,7 @@ export function InquiryDetail({
                         </select>
                       </label>
                       <label>
-                        Due date and time
+                        Due date and time <span className={css.required}>*</span>
                         <input name="dueAt" type="datetime-local" required />
                       </label>
                     </div>
@@ -477,7 +477,7 @@ export function InquiryDetail({
                     </select>
                   </label>
                   <label>
-                    Description
+                    Description <span className={css.required}>*</span>
                     <textarea name="description" required maxLength={5000} />
                   </label>
                   <button disabled={busy}>Record activity</button>

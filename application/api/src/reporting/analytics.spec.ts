@@ -59,6 +59,45 @@ describe('analytics filters and access', () => {
     expect(data.panels[0].metrics[0].value).toBe(2);
     expect(query.mock.calls.filter(([sql]) => sql.startsWith('WITH source')).every(([, args]) => JSON.stringify(args[0]) === '["a"]')).toBe(true);
   });
+  it('accepts only distinct authorized branch subsets and scopes every source', async () => {
+    const all = { ...user, branchIds: ['a', 'b', 'c'] };
+    const { service, query } = fixture();
+    const q = Object.assign(new AnalyticsQuery(), { category: 'spaces' as const, branchIds: 'b,a', from: '2026-11-01', to: '2026-11-20' });
+    const result = await service.data(all, q);
+    expect(result.branches.map(branch => branch.id)).toEqual(['a', 'b']);
+    expect(query.mock.calls.filter(([sql]) => sql.startsWith('WITH source')).every(([, args]) => JSON.stringify(args[0]) === '["a","b"]')).toBe(true);
+    await expect(service.data(user, q)).rejects.toThrow('Branch access denied');
+    await expect(service.data(all, Object.assign(new AnalyticsQuery(), { branchIds: 'a,a' }))).rejects.toThrow('distinct');
+    await expect(service.data(all, Object.assign(new AnalyticsQuery(), { branchId: 'a', branchIds: 'b' }))).rejects.toThrow('one branch filter');
+  });
+  it('lists companies only through authorized dashboard branches', async () => {
+    const { service, query } = fixture();
+    query.mockImplementation((async (sql: string, values: unknown[]) => {
+      if (sql.includes('user_module_permissions')) return [];
+      if (sql.startsWith('SELECT id,name FROM branches')) return (values[0] as string[]).map(id => ({ id, name: id.toUpperCase() }));
+      if (sql.startsWith('SELECT c.id,c.name')) return [{ id: 'company-a', name: 'Company A', branchId: 'a' }, { id: 'company-a', name: 'Company A', branchId: 'b' }];
+      return [];
+    }) as never);
+    const context = await service.context({ ...user, branchIds: ['a', 'b'] }, new AnalyticsQuery());
+    expect(context.companies).toEqual([{ id: 'company-a', name: 'Company A', branchIds: ['a', 'b'] }]);
+    expect(query.mock.calls.find(([sql]) => sql.startsWith('SELECT c.id,c.name'))?.[1]).toEqual([['a', 'b']]);
+  });
+  it('scopes peak-hour reservation counts to the selected Manila dates and branch', async () => {
+    const { service, query } = fixture();
+    query.mockImplementation((async (sql: string, values: unknown[]) => {
+      if (sql.includes('user_module_permissions')) return [];
+      if (sql.startsWith('SELECT id,name FROM branches')) return (values[0] as string[]).map(id => ({ id, name: id.toUpperCase() }));
+      if (sql.startsWith('WITH source')) return [{ period: '2026-11-01', branchId: 'a', branch: 'A', status: 'CONFIRMED', count: 2, amount: 0, attention: 0 }];
+      if (sql.startsWith('SELECT EXTRACT(ISODOW')) return [{ day: 1, hour: 9, count: 2 }];
+      if (sql.startsWith('SELECT count(*)')) return [{ count: 0 }];
+      return [];
+    }) as never);
+    const result = await service.data(user, Object.assign(new AnalyticsQuery(), { category: 'reservations', branchId: 'a', from: '2026-11-01', to: '2026-11-30' }));
+    expect(result.panels[0].heatmap).toEqual([{ day: 1, hour: 9, count: 2 }]);
+    const heatmap = query.mock.calls.find(([sql]) => sql.startsWith('SELECT EXTRACT(ISODOW'));
+    expect(heatmap?.[1]).toEqual([['a'], '2026-11-01', '2026-11-30', null]);
+    expect(heatmap?.[0]).toContain("r.status IN ('CONFIRMED','CHECKED_IN','CHECKED_OUT')");
+  });
   it('marks a failed source unavailable instead of showing zero', async () => {
     const { service, query } = fixture();
     query.mockImplementation(async (sql: string) => { if (sql.startsWith('WITH source')) throw new Error('database down'); if (sql.includes('FROM branches')) return [{ id: 'a', name: 'A' }]; return []; });
