@@ -139,13 +139,13 @@ export function Settings({
         {!visible.length ? (
           <Empty>No matching leave types.</Empty>
         ) : (
-          <div
+          <div data-table-scroll=""
             className={css.scroll}
             role="region"
             tabIndex={0}
             aria-label="Leave settings"
           >
-            <table className={css.table}>
+            <table data-table-design="standard" className={css.table}>
               <thead>
                 <tr>
                   <th>Leave type</th>
@@ -367,7 +367,7 @@ function TypeEditor({
       busy={action.isPending}
       onClose={onClose}
     >
-      <header className={css.dialogHeader}>
+      <header data-drawer-header="" className={css.dialogHeader}>
         <h2 id="type-editor-title">
           {value.id ? "Edit leave policy" : "Add leave type"}
         </h2>
@@ -649,9 +649,9 @@ function Eligibility({
       onClose={onClose}
       busy={action.isPending}
     >
-      <header className={css.dialogHeader}>
+      <header data-drawer-header="" className={css.dialogHeader}>
         <h2 id="eligibility-title">Employee eligibility</h2>
-      </header>
+      <button type="button" className="app-modal-close" aria-label="Close drawer" onClick={onClose} disabled={action.isPending}><span aria-hidden="true">×</span></button></header>
       <FormLayout onSubmit={(e) => void save(e)}>
         <div className={css.form}>
           <label>

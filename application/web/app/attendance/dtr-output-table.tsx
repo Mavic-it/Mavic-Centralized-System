@@ -58,7 +58,7 @@ export function DtrOutputTable({
   };
   return (
     <>
-      <div
+      <div data-table-scroll=""
         className={`${styles.scroll} ${preview ? styles.previewScroll : ""}`}
         role="region"
         aria-label={
@@ -66,7 +66,7 @@ export function DtrOutputTable({
         }
         tabIndex={0}
       >
-        <table
+        <table data-table-design="dense"
           className={`${styles.table} ${styles.outputTable}`}
           data-compact={compact || undefined}
         >

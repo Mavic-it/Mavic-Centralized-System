@@ -116,7 +116,7 @@ export function BranchFormDialog({
         onClose={onClose}
         busy={save.isPending}
       >
-        <div className="branch-modal-heading">
+        <div data-drawer-header="" className="branch-modal-heading">
           <div>
             <h2 id="branch-form-title">
               {editing ? "Edit branch" : "Add branch"}

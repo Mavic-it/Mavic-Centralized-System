@@ -252,8 +252,8 @@ export function InquiryAnalytics({
             <p>Try adjusting the filters to see more activity.</p>
           </div>
         ) : report ? (
-          <div className={css.scroll}>
-            <table className={css.table}>
+          <div data-table-scroll="" tabIndex={0} role="region" aria-label="Scrollable table results" className={css.scroll}>
+            <table data-table-design="standard" className={css.table}>
               <thead>
                 <tr>
                   <th scope="col">{label(dimension)}</th>

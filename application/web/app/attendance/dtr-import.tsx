@@ -598,13 +598,13 @@ export function DtrImport({
               replacement and a reason.
             </p>
           )}
-          <div
+          <div data-table-scroll=""
             className={`${styles.scroll} ${styles.importIdentityScroll}`}
             role="region"
             aria-label="Employee identification"
             tabIndex={0}
           >
-            <table className={styles.table}>
+            <table data-table-design="standard" className={styles.table}>
               <caption>
                 Unique employee IDs and full names are matched automatically.
                 Review uncertain identification and choose the correct branch
@@ -687,8 +687,8 @@ export function DtrImport({
             <summary>
               Original normalized rows ({batch.rows.length}; first 100 shown)
             </summary>
-            <div className={styles.scroll}>
-              <table className={styles.table}>
+            <div data-table-scroll="" tabIndex={0} role="region" aria-label="Scrollable table results" className={styles.scroll}>
+              <table data-table-design="standard" className={styles.table}>
                 <thead>
                   <tr>
                     <th>Sheet / row</th>
@@ -881,7 +881,7 @@ export function DtrImport({
               busy={busy}
               onClose={() => setEditing(null)}
             >
-              <FormLayout
+              <FormLayout data-drawer-frame=""
                 className={styles.card}
                 aria-label="Change preview attendance day"
                 onSubmit={(event) => {
@@ -908,9 +908,9 @@ export function DtrImport({
                   calculate.mutate(changes);
                 }}
               >
-                <h3 id="preview-day-title">
+                <header data-drawer-header=""><h3 id="preview-day-title">
                   {editing.employeeName} - {editing.workDate}
-                </h3>
+                </h3><button type="button" className="app-modal-close" aria-label="Close drawer" onClick={() => setEditing(null)} disabled={busy}><span aria-hidden="true">×</span></button></header>
                 <p className={styles.muted}>
                   Apply a sudden arrangement or shift change to this attendance
                   day. The weekly work schedule stays as saved. Remarks describe

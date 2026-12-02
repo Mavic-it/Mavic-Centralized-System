@@ -209,7 +209,8 @@
 @media(max-width:700px) { .charts,.priorityGrid,.donutLayout { grid-template-columns:minmax(0,1fr); } .overviewHighlights { grid-template-columns:repeat(2,minmax(0,1fr)); } .panel,.attention,.overviewAttention,.explorer { padding:16px; } .people>div,.attention>div { grid-template-columns:minmax(0,1fr); } .filters { padding:14px; } .compactFilters { padding:12px; } .donut { width:175px; } .reportDrawer { padding:18px; } .trendInspector { align-items:stretch; flex-direction:column; } .trendInspector label { justify-content:space-between; } .workspace .trendInspector input[type=range] { flex:1; width:auto; } .stackedInspector { grid-template-columns:minmax(0,1fr); } .stackedInspector>ul { grid-column:auto; } .stackedInspector label { justify-content:space-between; } .workspace .stackedInspector input[type=range] { flex:1; width:auto; } }
 @media(max-width:390px) { .metrics,.insightMetrics,.drawerMetrics { grid-template-columns:minmax(0,1fr); } }
 @media(prefers-reduced-motion:reduce) { .workspace * { transition:none!important; animation:none!important; } }
-.dashboardKpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); gap:10px; }
+.dashboardKpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+.dashboardKpis:not(:has(> :nth-child(4))) { grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); }
 .dashboardKpi { position:relative; min-width:0; overflow:hidden; padding:14px; border:1px solid var(--border); border-radius:12px; background:var(--surface); display:flex; flex-direction:column; gap:5px; box-shadow:0 2px 12px rgba(0,0,0,.025); }
 .kpiTop { display:flex; align-items:center; justify-content:space-between; color:var(--primary); }
 .kpiTop a { display:inline-flex; padding:4px; border-radius:6px; }
@@ -217,7 +218,12 @@
 .kpiLabel { color:var(--text-secondary); font-size:calc(.74rem * var(--app-text-scale)); line-height:1.3; }
 .dashboardKpi strong { font-size:calc(1.65rem * var(--app-text-scale)); font-weight:670; letter-spacing:-.035em; line-height:1.15; }
 .kpiScope { color:var(--text-muted); font-size:calc(.67rem * var(--app-text-scale)); }
-.kpiSparkline { width:100%; height:26px; margin-top:auto; }
+.kpiSparkline { position:absolute; right:16px; bottom:20px; width:90px; max-width:35%; height:30px; opacity:.9; }
+.dashboardKpi { padding:18px; min-height:128px; gap:10px; }
+.dashboardKpi .kpiLabel { font-size:calc(12px * var(--app-text-scale)); }
+.dashboardKpi .kpiIcon { background:transparent; padding:0; color:var(--text-secondary); }
+.kpiOpen { position:absolute; top:49px; right:16px; padding:3px; border-radius:5px; }
+.dashboardKpi .kpiScope { max-width:62%; }
 .dashboardAttention { min-width:0; padding:15px 18px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
 .dashboardAttentionList { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:8px; margin-top:10px; }
 .dashboardAttentionList a { min-width:0; display:flex; align-items:center; gap:9px; padding:9px 11px; border:1px solid var(--border); border-radius:9px; text-decoration:none; }
@@ -249,4 +255,5 @@
 .heatmapHour { color:var(--text-muted); font-size:calc(.6rem * var(--app-text-scale)); text-align:center; }
 .heatmapCell { display:grid; place-items:center; min-height:27px; border:1px solid var(--border); border-radius:4px; font-size:calc(.6rem * var(--app-text-scale)); font-variant-numeric:tabular-nums; }
 @media(max-width:900px) { .dashboardGrid { grid-template-columns:minmax(0,1fr); } .dashboardWidgetWide { grid-column:auto; } }
+@media(max-width:1100px) { .dashboardKpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:500px) { .dashboardKpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .dashboardKpi { padding:11px; } .dashboardKpi strong { font-size:calc(1.35rem * var(--app-text-scale)); } .dashboardWidget .insightPanel { padding:12px; } }

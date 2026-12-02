@@ -25,7 +25,9 @@ describe('visual dashboard board', () => {
     expect(html).toContain('Reservations analytics');
     expect(html).toContain('Workforce analytics');
     expect(html).toContain('Pending reservations');
-    expect(html).toContain('Record volume over time');
+    expect(html).toContain('Operational performance');
+    expect(html).toContain('Grouped bar chart');
+    expect(html).not.toContain('Change chart');
     expect(html.match(/kpiSparkline/g)).toHaveLength(1);
     expect(html).not.toContain('<table');
   });

@@ -728,7 +728,7 @@ function Content({ section }: { section: InquirySection }) {
           busy={busy}
           onClose={() => setBulk(false)}
         >
-          <FormLayout
+          <FormLayout data-drawer-frame=""
             onSubmit={async (e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
@@ -750,9 +750,9 @@ function Content({ section }: { section: InquirySection }) {
               }
             }}
           >
-            <h2 id="bulk-title">
+            <header data-drawer-header=""><h2 id="bulk-title">
               Confirm bulk {filters.archived === "true" ? "restore" : "archive"}
-            </h2>
+            </h2><button type="button" className="app-modal-close" aria-label="Close drawer" onClick={() => setBulk(false)} disabled={busy}><span aria-hidden="true">×</span></button></header>
             <p>
               This affects {selected.length} records and retains their history.
             </p>

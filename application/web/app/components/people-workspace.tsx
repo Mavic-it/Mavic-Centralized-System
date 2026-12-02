@@ -637,7 +637,7 @@ function EmployeeDirectoryContent() {
             onClose={() => setIsCreateOpen(false)}
             busy={createMutation.isPending}
           >
-            <div className={styles.modalHeader}>
+            <div data-drawer-header="" className={styles.modalHeader}>
               <div>
                 <h2 id="create-employee-title">Create employee</h2>
               </div>
@@ -1534,7 +1534,7 @@ function EmployeeProfileContent({
           onClose={closeEmployeeEditor}
           busy={updateMutation.isPending || hrProfileEditorStatus.saving}
         >
-          <div className={styles.modalHeader}>
+          <div data-drawer-header="" className={styles.modalHeader}>
             <div>
               <h2 id="edit-employee-title">Edit employee</h2>
             </div>
@@ -1855,7 +1855,7 @@ function EmployeeProfileContent({
           onClose={() => setIsEditingEmergencyContact(false)}
           busy={emergencyContactMutation.isPending}
         >
-          <div className={styles.modalHeader}>
+          <div data-drawer-header="" className={styles.modalHeader}>
             <div>
               <h2 id="emergency-contact-title">Edit emergency contact</h2>
             </div>
@@ -2366,7 +2366,7 @@ export function EmployeePortalContent({
           onClose={() => setIsEditingEmergencyContact(false)}
           busy={emergencyContactMutation.isPending}
         >
-          <div className={styles.modalHeader}>
+          <div data-drawer-header="" className={styles.modalHeader}>
             <h2 id="my-emergency-contact-editor-title">
               Edit emergency contact
             </h2>
@@ -3409,7 +3409,7 @@ function UserAccessContent({
           onClose={() => setRoleEditTarget(null)}
           busy={isRoleUpdatePending}
         >
-          <div className={styles.modalHeader}>
+          <div data-drawer-header="" className={styles.modalHeader}>
             <div>
               <h2 id="edit-account-role-title">Edit account role</h2>
             </div>
@@ -3646,7 +3646,7 @@ function UserAccessContent({
           onClose={closeCreateAccountModal}
           busy={isCreating}
         >
-          <div className={styles.modalHeader}>
+          <div data-drawer-header="" className={styles.modalHeader}>
             <div>
               <h2 id="create-account-title">
                 {createRole === "SUPER_ADMIN"
@@ -4165,7 +4165,7 @@ function UserAccessContent({
           onClose={() => setResetTarget(null)}
           busy={isActionPending}
         >
-          <div className={styles.modalHeader}>
+          <div data-drawer-header="" className={styles.modalHeader}>
             <div>
               <h2 id="reset-password-title">Reset password</h2>
             </div>

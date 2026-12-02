@@ -24,7 +24,7 @@
   text-transform: uppercase;
 }
 .panel.profilePanel {
-  border-top: 3px solid var(--ws-brand);
+  border-top: 1px solid var(--border);
   box-shadow: var(--ws-shadow);
 }
 .loadingContent {

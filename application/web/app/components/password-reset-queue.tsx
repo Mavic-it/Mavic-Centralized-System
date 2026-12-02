@@ -469,13 +469,13 @@ function PasswordResetQueueContent() {
           </div>
         ) : (
           <>
-            <div
+            <div data-table-scroll=""
               className={styles.scroll}
               role="region"
               aria-label="Recovery requests"
               tabIndex={0}
             >
-              <table className={styles.table}>
+              <table data-table-design="standard" className={styles.table}>
                 <thead>
                   <tr>
                     {[
@@ -594,7 +594,7 @@ function PasswordResetQueueContent() {
           busy={busy}
           onClose={() => setSelectedId("")}
         >
-          <header className={styles.drawerHeader}>
+          <header data-drawer-header="" className={styles.drawerHeader}>
             <div>
               <p className={styles.eyebrow}>PASSWORD RESET REQUEST</p>
               <h2 id="reset-request-title">{selected.accountName}</h2>

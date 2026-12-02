@@ -48,14 +48,14 @@ export function BranchTable(props: BranchTableProps) {
       {props.view === "cards" ? (
         <BranchCards {...props} />
       ) : (
-        <div
+        <div data-table-scroll=""
           aria-busy={isFetching}
           className="branch-table-wrap"
           role="region"
           aria-label="Branches table"
           tabIndex={0}
         >
-          <table className="branch-table">
+          <table data-table-design="standard" className="branch-table">
             <caption className="visually-hidden">
               Branch locations, managers, operating status and available
               actions.
@@ -183,7 +183,7 @@ export function BranchTable(props: BranchTableProps) {
         </div>
       )}
 
-      <div className="branch-pagination">
+      <div data-table-pagination="" className="branch-pagination">
         <span>
           Page {page} of {totalPages}
         </span>

@@ -16,7 +16,7 @@ export function LoadingRows({ columns, rows = 5 }: { columns: number; rows?: num
 }
 
 export function LoadingTable({ headers, label, rows = 5, className, wrapClassName }: { headers: readonly string[]; label: string; rows?: number; className?: string; wrapClassName?: string }) {
-  return <LoadingRegion label={label}><div className={`${css.tableScroll} ${wrapClassName ?? ""}`}><table className={className ?? css.table}><thead><tr>{headers.map((header, i) => <th scope="col" key={i}>{header}</th>)}</tr></thead><tbody><LoadingRows columns={headers.length} rows={rows} /></tbody></table></div></LoadingRegion>;
+  return <LoadingRegion label={label}><div data-table-scroll="" className={`${css.tableScroll} ${wrapClassName ?? ""}`}><table data-table-design="standard" className={className ?? css.table}><thead><tr>{headers.map((header, i) => <th scope="col" key={i}>{header}</th>)}</tr></thead><tbody><LoadingRows columns={headers.length} rows={rows} /></tbody></table></div></LoadingRegion>;
 }
 
 export function LoadingFields({ labels, label, className, input = false }: { labels: readonly string[]; label: string; className?: string; input?: boolean }) {

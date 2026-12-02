@@ -1067,8 +1067,8 @@ function AttendanceContent() {
               </p>
             ) : (
               <>
-                <div className={styles.tableWrap}>
-                  <table className={styles.table}>
+                <div data-table-scroll="" tabIndex={0} role="region" aria-label="Scrollable table results" className={styles.tableWrap}>
+                  <table data-table-design="standard" className={styles.table}>
                     <thead>
                       <tr>
                         <th scope="col">Date</th>

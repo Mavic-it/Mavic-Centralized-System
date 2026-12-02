@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, BriefcaseBusiness, CalendarDays, Clock3, MapPin, Plus, RefreshCw, RotateCcw } from "lucide-react";
 import { Button } from "../../components/ui/button";
+import { Notice } from "../../components/ui/notice";
 import { notifySuccess } from "../../lib/notifications";
 import { obApi, obDate, obTime } from "./api";
 import { replaceWorkspaceSearchParams } from "../../lib/replace-workspace-search-params";
@@ -86,8 +87,9 @@ export function OfficialBusinessWorkspace({
   if (context.isError)
     return (
       <section className={css.panel}>
-        <p role="alert">{context.error.message}</p>
-        <Button onClick={() => void context.refetch()}>Retry</Button>
+        <Notice tone="error" title="Official Business could not be loaded" actions={<Button variant="outline" onClick={() => void context.refetch()}>Retry</Button>}>
+          {context.error.message}
+        </Notice>
       </section>
     );
   return (
@@ -110,14 +112,13 @@ export function OfficialBusinessWorkspace({
         </header>
       )}
       {!context.data.ownEmployee && (
-        <p className={css.notice}>
-          Your account has no linked employee.{" "}
+        <Notice title="Employee profile not linked" tone={context.data.canReview ? "info" : "warning"}>
           {!context.data.canFile && context.data.canReview
             ? "Your account can review Official Business requests."
             : context.data.canReview
               ? "You may file on behalf of an authorized employee."
               : "Link your employee record before filing."}
-        </p>
+        </Notice>
       )}
       <div className={css.listToolbar}>
         <div className={css.filters}>

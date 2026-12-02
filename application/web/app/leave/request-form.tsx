@@ -105,7 +105,7 @@ export function RequestForm({ onClose }: { onClose: () => void }) {
       busy={submit.isPending}
       onClose={onClose}
     >
-      <header className={css.dialogHeader}>
+      <header data-drawer-header="" className={css.dialogHeader}>
         <div>
           <h2 id="request-leave-title">Request leave</h2>
           <p className={css.muted}>

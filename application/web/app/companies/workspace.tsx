@@ -131,7 +131,7 @@ function CompaniesContent() {
             <span className={styles.companyIcon}><Building2 size={18} aria-hidden="true" /></span><span className={styles.companyName}><strong>{company.name}</strong><small>{company.code} · {company.activeBranchCount} {company.activeBranchCount === 1 ? "branch" : "branches"}</small></span><ArrowRight size={16} className={styles.companyArrow} aria-hidden="true" />
           </button>)}
         </div> : <p className={styles.empty}>No companies match these filters. Try a different search.</p>}
-        {companies.data && companies.data.total > 20 && <div className={styles.pagination}><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><span>{page} / {Math.ceil(companies.data.total / 20)}</span><button type="button" disabled={page * 20 >= companies.data.total} onClick={() => setPage(page + 1)}>Next</button></div>}
+        {companies.data && companies.data.total > 20 && <div data-table-pagination="" className={styles.pagination}><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><span>{page} / {Math.ceil(companies.data.total / 20)}</span><button type="button" disabled={page * 20 >= companies.data.total} onClick={() => setPage(page + 1)}>Next</button></div>}
       </aside>
 
       <div className={styles.detail}>

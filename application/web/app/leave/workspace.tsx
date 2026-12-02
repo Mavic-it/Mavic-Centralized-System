@@ -307,13 +307,13 @@ function Requests({
                 : "No leave requests match these filters."}
             </Empty>
           ) : (
-            <div
+            <div data-table-scroll=""
               className={css.scroll}
               role="region"
               aria-label="Leave requests"
               tabIndex={0}
             >
-              <table className={css.table}>
+              <table data-table-design="standard" className={css.table}>
                 <thead>
                   <tr>
                     {!own && (

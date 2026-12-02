@@ -63,7 +63,7 @@ export function ObRequestDrawer({
       onClose={onClose}
       busy={action.isPending}
     >
-      <header className={css.modalHeader}>
+      <header data-drawer-header="" className={css.modalHeader}>
         <div>
           <p className={css.eyebrow}>Official Business</p>
           <h2 id="ob-detail-title">Request details</h2>

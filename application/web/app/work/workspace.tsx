@@ -434,7 +434,7 @@ function Content({ kind }: { kind: Kind }) {
               )
             }
           />
-          <nav className={css.pagination} aria-label="Record pages">
+          <nav data-table-pagination="" className={css.pagination} aria-label="Record pages">
             <span>Page {page}</span>
             <div>
               <button
@@ -704,8 +704,8 @@ function Create({
       busy={busy}
       aria-labelledby="create-work-title"
     >
-      <div className={css.drawer}>
-        <header className={css.drawerHeader}>
+      <div data-drawer-frame="" className={css.drawer}>
+        <header data-drawer-header="" className={css.drawerHeader}>
           <div>
             <h2 id="create-work-title">
               {kind === "tasks" ? "Create task" : "Report an incident"}
@@ -1307,8 +1307,8 @@ function RecordDetail({
       busy={busy}
       aria-labelledby="record-work-title"
     >
-      <div className={css.drawer}>
-        <header className={css.drawerHeader}>
+      <div data-drawer-frame="" className={css.drawer}>
+        <header data-drawer-header="" className={css.drawerHeader}>
           <div className={css.drawerIdentity}>
             <span className={css.moduleIcon}>
               {kind === "tasks" ? (

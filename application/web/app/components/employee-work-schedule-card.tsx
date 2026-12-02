@@ -717,13 +717,13 @@ export default function EmployeeWorkScheduleCard({
               weekEmployee &&
               weekHasSchedule &&
               view === "table" && (
-                <div
+                <div data-table-scroll=""
                   className={scheduleStyles.wrap}
                   role="region"
                   aria-label="Weekly work schedule"
                   tabIndex={0}
                 >
-                  <table className={scheduleStyles.table}>
+                  <table data-table-design="matrix" className={scheduleStyles.table}>
                     <colgroup>
                       <col className={scheduleStyles.employeeColumn} />
                       {weekDays.map((day) => (

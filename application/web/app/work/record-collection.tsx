@@ -445,13 +445,13 @@ export function RecordCollection({
             ))}
           </div>
         ) : (
-          <div
+          <div data-table-scroll=""
             className={css.tableScroll}
             role="region"
             aria-label="Work records table"
             tabIndex={0}
           >
-            <table>
+            <table data-table-design="standard">
               <thead>
                 <tr>
                   <th>{kind === "tasks" ? "Task" : "Report / case"}</th>

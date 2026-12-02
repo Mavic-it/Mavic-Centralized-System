@@ -72,9 +72,9 @@ export function CredentialRegenerationDialog({
       onClose={onClose}
       busy={pending}
     >
-      <div className={styles.modalHeader}>
+      <div data-drawer-header="" className={styles.modalHeader}>
         <h2 id="credential-email-title">Regenerate & email credentials</h2>
-      </div>
+      <button type="button" className="app-modal-close" aria-label="Close drawer" onClick={onClose} disabled={pending}><span aria-hidden="true">×</span></button></div>
       <FormLayout
         onSubmit={onSubmit}
         className={styles.userAccessForm}
