@@ -8,6 +8,7 @@ import {
   List,
   Eye,
   FileText,
+  FolderOpen,
   LockKeyhole,
   RotateCcw,
   Trash2,
@@ -33,6 +34,7 @@ import type {
   EmployeeDocumentCategory,
 } from "./people-workspace-types";
 import styles from "./employee-documents-section.module.css";
+import { EmployeeSectionHeader, EmployeeSectionEmpty } from "./employee-section";
 
 /* eslint-disable @next/next/no-img-element -- Document preview must use the authenticated same-origin endpoint directly. */
 type DocumentFilter = "ALL" | EmployeeDocumentCategory;
@@ -252,15 +254,16 @@ export default function EmployeeDocumentsSection({
       aria-busy={documentsQuery.isLoading}
       aria-labelledby="employee-documents-title"
       data-employee-panel
+      data-employee-section
       className={styles.card}
       role="region"
     >
-      <header className={styles.header}>
-        <div>
-          <h2 id="employee-documents-title">Documents</h2>
-          <p>Secure supporting records, IDs and contracts.</p>
-        </div>
-        {canManageDocuments && (
+      <EmployeeSectionHeader
+        id="employee-documents-title"
+        title="Documents"
+        description="Secure supporting records, IDs and contracts."
+        icon={FolderOpen}
+        aside={canManageDocuments && (
           <Button
             type="button"
             disabled={uploadMutation.isPending}
@@ -272,7 +275,7 @@ export default function EmployeeDocumentsSection({
             <Upload size={15} aria-hidden="true" /> Upload document
           </Button>
         )}
-      </header>
+      />
 
       {isUploadOpen && canManageDocuments && (
         <Modal
@@ -639,15 +642,17 @@ export default function EmployeeDocumentsSection({
               </section>
             )}
           {!hasVisibleRows && (
-            <p className={styles.empty} role="status">
-              {search.trim()
+            <EmployeeSectionEmpty
+              icon={FolderOpen}
+              title={search.trim() ? "No matching documents" : showArchived ? "No archived documents" : "No documents to show"}
+              description={search.trim()
                 ? "No files match your search. Try another name or document type."
                 : showArchived
                   ? "No archived documents."
                   : filter === "ALL"
                     ? "No documents have been added yet."
                     : `No ${filter === "GOVERNMENT_ID" ? "government IDs" : "contracts or records"} found.`}
-            </p>
+            />
           )}
         </>
       )}

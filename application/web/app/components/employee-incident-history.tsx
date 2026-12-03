@@ -16,6 +16,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { request, label, type RecordItem } from "../work/types";
 import { PortalSectionLoading } from "./portal-presentation";
 import styles from "./people-workspace.module.css";
+import { EmployeeSectionHeader, EmployeeSectionEmpty } from "./employee-section";
 
 type Incident = RecordItem & {
   offense: string | null;
@@ -76,25 +77,18 @@ export function EmployeeIncidentHistory({
     <section
       id="incident-history"
       className={styles.panel}
+      data-employee-section
       aria-label="Incident and discipline history"
     >
-      <div className={ui.header}>
-        <div className={ui.heading}>
-          <span className={ui.icon}>
-            <FileWarning size={23} />
-          </span>
-          <div>
-            <h2>Incident / discipline history</h2>
-            <p className={ui.description}>
-              Reports, case progress and recorded offense levels.
-            </p>
-          </div>
-        </div>
-        <span className={ui.badge}>
+      <EmployeeSectionHeader
+        title="Incident / discipline history"
+        description="Reports, case progress and recorded offense levels."
+        icon={FileWarning}
+        aside={<span className={ui.badge}>
           <ShieldCheck size={13} />
           Authorized records
-        </span>
-      </div>
+        </span>}
+      />
       <div className={ui.toolbar}>
         <input
           aria-label="Search incidents on this page"
@@ -134,11 +128,7 @@ export function EmployeeIncidentHistory({
       ) : (
         <>
           {!query.data.items.length && (
-            <div className={ui.empty}>
-              <FileWarning size={30} />
-              <strong>No incident records</strong>
-              <span>No reports are available for you to view.</span>
-            </div>
+            <EmployeeSectionEmpty icon={FileWarning} title="No incident records" description="No reports are available for you to view." />
           )}
           {query.data.items.length > 0 && (
             <p className={ui.description}>

@@ -1,4 +1,6 @@
 import fileStyles from "./employee-file-presentation.module.css";
+import { employeeFileSectionMeta } from "./employee-file-presentation";
+import { EmployeeSectionHeader } from "./employee-section";
 import { EmployeeHrProfileLoading } from "./employee-section-loading";
 import { BranchDirectorySkeleton } from "../branches/components/branch-cards";
 import { AccountDirectorySkeleton } from "./account-directory";
@@ -283,5 +285,22 @@ function HrOverviewLoading() {
 }
 
 export function EmployeeProfileLoading() {
-  return <><Skeleton className="loading-action" /><section aria-hidden="true" className={styles.profileHero}><Skeleton className="loading-profile-avatar" /><div className={styles.profileIdentity}><Skeleton className="loading-caption" /><Skeleton className="loading-section-title" /><Skeleton className="loading-description" /></div><Skeleton className="loading-action" /></section><dl className={fileStyles.facts} aria-hidden="true">{["Work branches", "Employment", "Date hired", "Reports to"].map(label => <div key={label}><dt>{label}</dt><dd><Skeleton className="loading-caption" /></dd></div>)}</dl><div className={styles.sectionSwitcherLayout}><nav className={`${profileTabs.shell} ${profileTabs.loadingRail}`} aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <Skeleton className="loading-action" key={i} />)}</nav><div className={styles.sectionSwitcherContent}><section className={styles.panel}><EmployeeHrProfileLoading /></section></div></div></>;
+  return <>
+    <Skeleton className="loading-action" />
+    <section aria-hidden="true" className={styles.profileHero}>
+      <Skeleton className="loading-profile-avatar" />
+      <div className={styles.profileIdentity}><Skeleton className="loading-caption" /><Skeleton className="loading-section-title" /><Skeleton className="loading-description" /></div>
+      <Skeleton className="loading-action" />
+    </section>
+    <dl className={fileStyles.facts} aria-hidden="true">{["Work branches", "Employment", "Date hired", "Reports to"].map(label => <div key={label}><dt>{label}</dt><dd><Skeleton className="loading-caption" /></dd></div>)}</dl>
+    <div className={styles.sectionSwitcherLayout}>
+      <nav className={`${profileTabs.shell} ${profileTabs.loadingRail}`} aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <Skeleton className="loading-action" key={i} />)}</nav>
+      <div className={styles.sectionSwitcherContent}>
+        <section className={styles.panel} data-employee-section aria-hidden="true">
+          <EmployeeSectionHeader title="Employment & HR Profile" description="Employment, personal information and HR records." icon={employeeFileSectionMeta["work-information"].icon} />
+          <EmployeeHrProfileLoading />
+        </section>
+      </div>
+    </div>
+  </>;
 }

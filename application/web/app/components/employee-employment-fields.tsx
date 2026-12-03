@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { FieldLabel } from "./field-label";
 import {
   EMPLOYMENT_OPTIONS,
@@ -12,11 +12,13 @@ export function EmployeeEmploymentFields({
   probationEndDate,
   evaluationDueDate,
   labelClassName,
+  children,
 }: {
   initialType?: string;
   probationEndDate?: string | null;
   evaluationDueDate?: string | null;
   labelClassName?: string;
+  children?: ReactNode;
 }) {
   const [type, setType] = useState(initialType);
   const isLegacy =
@@ -49,6 +51,7 @@ export function EmployeeEmploymentFields({
           ))}
         </select>
       </label>
+      {children}
       {type === "PROBATIONARY" && (
         <>
           <label>

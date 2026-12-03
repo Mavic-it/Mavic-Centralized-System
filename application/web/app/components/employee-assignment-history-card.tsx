@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { History, RefreshCw } from "lucide-react";
+import { EmployeeSectionHeader, EmployeeSectionEmpty } from "./employee-section";
 import { IconActionButton } from "./icon-action-button";
 import { hrRequest } from "./people-workspace-services";
 import { employmentTypeLabel } from "./employee-employment-options";
@@ -65,17 +66,21 @@ export default function EmployeeAssignmentHistoryCard({
   return (
     <section
       data-employee-panel
+      data-employee-section
       className={styles.card}
       aria-labelledby="assignment-history-title"
     >
-      <div className={styles.cardHeader}>
-        <h2 id="assignment-history-title">Assignment history</h2>
-        {!historyQuery.isPending && !historyQuery.isError && (
+      <EmployeeSectionHeader
+        id="assignment-history-title"
+        title="Assignment history"
+        description="Recorded branch moves, position changes and employment updates."
+        icon={History}
+        aside={!historyQuery.isPending && !historyQuery.isError && (
           <span className={styles.count}>
-            {historyQuery.data?.length ?? 0} events
+            {historyQuery.data?.length ?? 0} {historyQuery.data?.length === 1 ? "event" : "events"}
           </span>
         )}
-      </div>
+      />
 
       {historyQuery.isPending && (
         <div
@@ -114,7 +119,6 @@ export default function EmployeeAssignmentHistoryCard({
         (historyQuery.data?.length ? (
           <>
             <div className={styles.toolbar}>
-              <p>Explore recorded moves and role changes.</p>
               <label>
                 Event type{" "}
                 <select
@@ -188,9 +192,7 @@ export default function EmployeeAssignmentHistoryCard({
             </ol>
           </>
         ) : (
-          <p className={styles.empty} role="status">
-            No assignment history has been recorded yet.
-          </p>
+          <EmployeeSectionEmpty icon={History} title="No assignment history yet" description="Recorded assignments and employment changes will appear here." />
         ))}
     </section>
   );

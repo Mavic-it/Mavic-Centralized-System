@@ -34,6 +34,23 @@ async function setup(role: string, companyWide = false) {
 }
 
 describe('account access branch permissions', () => {
+  it.each(['SUPER_ADMIN', 'IT_ADMIN'])('allows %s to delete an unused employee-linked account within scope', async (role) => {
+    const { controller, request, users, employees } = await setup(role);
+    const deleting = vi.spyOn(users, 'deleteAccount');
+    await users.updateStatus('employee', 'ARCHIVED');
+    await expect(controller.deleteAccount('employee', request)).resolves.toMatchObject({ success: true });
+    expect(deleting).toHaveBeenCalledWith('employee', role === 'IT_ADMIN' ? expect.any(Array) : undefined, 'actor', role);
+    expect(await users.findById('employee')).toBeUndefined();
+    expect(await employees.findById('employee-record')).toBeDefined();
+  });
+
+  it('rejects deleting the authenticated account before reaching persistence', async () => {
+    const { controller, request, users } = await setup('SUPER_ADMIN');
+    const deleting = vi.spyOn(users, 'deleteAccount');
+    await expect(controller.deleteAccount('actor', request)).rejects.toThrow('own account');
+    expect(deleting).not.toHaveBeenCalled();
+  });
+
   it('limits IT Admin account listing to its current company-authorized branches', async () => {
     const list = vi.fn(async (branchId?: string) => branchId === 'company-branch'
       ? [{ id: 'company-user', role: 'STAFF', branchId,
@@ -96,11 +113,11 @@ describe('account access branch permissions', () => {
       .rejects.toThrow('Account company access denied');
     expect(roleQuery.mock.calls.some(([sql]) => sql.includes('UPDATE users'))).toBe(false);
     const deleteQuery = vi.fn(async (sql: string) => {
-      if (sql.includes('SELECT email, status')) return [{ email: 'archived@example.test', status: 'ARCHIVED', branchId: 'company-branch' }];
+      if (sql.includes('FROM users WHERE id=$1 FOR UPDATE')) return [{ id: 'moved-user', email: 'archived@example.test', status: 'ARCHIVED', branchId: 'company-branch', lastLoginAt: null }];
       if (sql.includes('SELECT EXISTS')) return [{ exists: false }];
       return [];
     });
-    const deleting = new UserService({ query: deleteQuery } as unknown as DataSource);
+    const deleting = new UserService({ transaction: async (work: (manager: { query: typeof deleteQuery }) => Promise<unknown>) => work({ query: deleteQuery }) } as unknown as DataSource);
     await expect(deleting.deleteAccount('moved-user', ['company-branch']))
       .rejects.toThrow('Account company access denied');
     expect(deleteQuery.mock.calls.at(-1)?.[0]).toContain('branch_id=ANY($2::text[])');

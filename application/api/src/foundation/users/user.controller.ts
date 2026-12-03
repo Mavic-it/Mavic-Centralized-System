@@ -331,6 +331,8 @@ export class UserController {
     @Param('id') id: string,
     @Req() request: AuthenticatedRequest,
   ): Promise<{ success: true; message: string }> {
+    if (id === request.user?.userId)
+      throw new ForbiddenException('You cannot delete your own account.');
     const target = await this.service.findById(id);
     if (
       target?.role === 'SUPER_ADMIN' &&
@@ -342,8 +344,14 @@ export class UserController {
     }
     await this.assertITAdminBranch(request, target?.branchId);
     try {
-      await this.service.deleteAccount(id,
-        request.user?.role === 'IT_ADMIN' ? await this.accountBranchScope(request) : undefined);
+      await this.service.deleteAccount(
+        id,
+        request.user?.role === 'IT_ADMIN'
+          ? await this.accountBranchScope(request)
+          : undefined,
+        request.user?.userId,
+        request.user?.role,
+      );
       return { success: true, message: 'Account deleted successfully' };
     } catch (error) {
       if (error instanceof Error && error.message === 'Account company access denied.')

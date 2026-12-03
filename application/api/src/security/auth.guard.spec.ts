@@ -220,6 +220,21 @@ describe('MSPACES auth guard', () => {
     await expect(guard.canActivate(createContext({user:itAdmin,path:'/users',method:'GET'}) as any)).resolves.toBe(true);
   });
 
+  it('allows IT account setup to read employee choices without Employee Management access', async () => {
+    const guard = new AuthGuard(new Reflector(), new AuthorizationService(),
+      { query: async () => [{ permission_key: 'hr.employees', effect: 'DENY' }] } as unknown as DataSource);
+    const user = { userId: 'it', role: 'IT_ADMIN' as const, branchId: 'makati', email: 'it@example.test' };
+    const request = { user: { ...user }, path: '/employees/account-options', method: 'GET' };
+    await expect(guard.canActivate(createContext(request) as any)).resolves.toBe(true);
+    expect(request.user).toMatchObject({ moduleAccessKey: 'system.users', moduleAccessMode: 'EDIT' });
+    await expect(guard.canActivate(createContext({ user: { ...user }, path: '/employees', method: 'GET' }) as any))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    await expect(guard.canActivate(createContext({ user: { ...user }, path: '/employees/account-options', method: 'POST' }) as any))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    await expect(guard.canActivate(createContext({ user: { ...user, role: 'EMPLOYEE' }, path: '/employees/account-options', method: 'GET' }) as any))
+      .rejects.toThrow('Insufficient permission');
+  });
+
   it('applies an explicit Edit override when a page defaults to View', async () => {
     const reflector = new Reflector();
     reflector.getAllAndOverride = (() => undefined) as any;

@@ -22,6 +22,7 @@ import {
 import type { AuthenticatedRequest } from '../../foundation/auth/auth.context.js';
 import { RequirePermission } from '../../foundation/auth/auth.decorators.js';
 import { UserService } from '../../foundation/users/user.service.js';
+import { AuthService } from '../../foundation/auth/auth.service.js';
 import { DepartmentService } from '../../foundation/branches/departments.service.js';
 import { CreateEmployeeDto } from './employee.dto.js';
 import { EmployeeHrProfileService } from './employee-hr-profile.service.js';
@@ -39,6 +40,7 @@ export class EmployeeController {
     private readonly users: UserService,
     private readonly profiles?: EmployeeHrProfileService,
     @Optional() private readonly departments?: DepartmentService,
+    @Optional() private readonly auth?: AuthService,
   ) {}
 
   @Post()
@@ -395,7 +397,15 @@ export class EmployeeController {
       throw new ForbiddenException('User account setup access denied.');
     }
 
-    const employees = await this.service.list();
+    let scope = selectedBranchScope(request.user!);
+    if (request.user!.role === 'IT_ADMIN' && scope === undefined) {
+      if (!this.auth) throw new ForbiddenException('Account branch access is unavailable.');
+      scope = (await this.auth.getBranchAccess(request.user!.userId)).branches.map(branch => branch.id);
+    }
+    const scopeIds = scope;
+    const employees = scopeIds === undefined ? await this.service.list()
+      : (await Promise.all(scopeIds.map(branchId => this.service.list(branchId)))).flat()
+        .filter(employee => scopeIds.includes(employee.branchId));
     const accountEmails = new Set(await this.users.listAccountEmails());
     const linkedEmployeeIds = new Set(await this.users.listLinkedEmployeeIds());
     return employees.map(({ id, employeeNumber, name, email, branchId, branchName, employment, workBranches }) => ({

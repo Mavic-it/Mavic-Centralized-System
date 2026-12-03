@@ -1,6 +1,7 @@
 import type { DataSource, EntityManager } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { EmployeeService } from '../../hr/employees/employee.service.js';
+import { AccountDeletionService } from './account-deletion.service.js';
 
 export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'ARCHIVED' | 'PENDING';
 export type CredentialEmailStatus = 'NOT_REQUIRED' | 'PENDING' | 'PROCESSING' | 'ACCEPTED_BY_PROVIDER' | 'FAILED';
@@ -35,6 +36,7 @@ export type CreateUserInput = {
   temporaryPasswordExpiresAt?: Date;
   actorId?: string;
   allowedBranchIds?: string[];
+  queueCredentialEmail?: boolean;
 };
 
 export type BranchManagerOption = Pick<
@@ -143,6 +145,7 @@ export class UserService {
   }
 
   async createAccount(input: CreateUserInput): Promise<UserRecord> {
+    if (input.queueCredentialEmail && !input.actorId) throw new Error('A credential delivery requester is required.');
     const isSuperAdmin = input.role === 'SUPER_ADMIN';
     if (input.allowedBranchIds && isSuperAdmin)
       throw new Error('Account company access denied.');
@@ -174,9 +177,9 @@ export class UserService {
       branchId: input.branchId ?? undefined,
       employeeId: input.employeeId ?? undefined,
       status: 'ACTIVE',
-      mustChangePassword: Boolean(input.temporaryPasswordExpiresAt),
+      mustChangePassword: Boolean(input.queueCredentialEmail || input.temporaryPasswordExpiresAt),
       temporaryPasswordExpiresAt: input.temporaryPasswordExpiresAt ?? null,
-      credentialEmailStatus: input.temporaryPasswordExpiresAt ? 'PENDING' : 'NOT_REQUIRED',
+      credentialEmailStatus: input.queueCredentialEmail || input.temporaryPasswordExpiresAt ? 'PENDING' : 'NOT_REQUIRED',
     };
 
     if (!this.dataSource) {
@@ -244,8 +247,8 @@ export class UserService {
           record.name = accountName;
         }
         const rows = await manager.query<UserRecord[]>(
-          `INSERT INTO users (id, email, name, password_hash, role, branch_id, employee_id, status, must_change_password, temporary_password_expires_at, credential_email_status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE', $8, $9, $10)
+          `INSERT INTO users (id, email, name, password_hash, role, branch_id, employee_id, status, must_change_password, temporary_password_expires_at, credential_email_status, credential_email_requested_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE', $8, $9, $10, $11)
            RETURNING id, email, name, role, branch_id AS "branchId", employee_id AS "employeeId", status,
              must_change_password AS "mustChangePassword", temporary_password_expires_at AS "temporaryPasswordExpiresAt", credential_email_status AS "credentialEmailStatus"`,
           [
@@ -259,6 +262,7 @@ export class UserService {
             record.mustChangePassword,
             record.temporaryPasswordExpiresAt,
             record.credentialEmailStatus,
+            input.queueCredentialEmail ? input.actorId : null,
           ],
         );
         if (record.branchId && record.role !== 'SUPER_ADMIN') await manager.query(`
@@ -686,50 +690,36 @@ export class UserService {
     return { mustChangePassword: Boolean(rows[0]?.mustChangePassword) };
   }
 
-  async deleteAccount(id: string, allowedBranchIds?: string[]): Promise<void> {
+  async deleteAccount(
+    id: string,
+    allowedBranchIds?: string[],
+    actorId?: string,
+    actorRole?: string,
+  ): Promise<void> {
+    if (id === actorId) throw new Error('You cannot delete your own account.');
     if (!this.dataSource) {
       const user = this.users.get(id);
       if (!user) throw new Error('User account not found.');
+      if (actorRole && user.role === 'SUPER_ADMIN' && actorRole !== 'SUPER_ADMIN')
+        throw new Error('Only a Super Admin can delete a Super Admin account.');
       if (allowedBranchIds && (!user.branchId || !allowedBranchIds.includes(user.branchId)))
         throw new Error('Account company access denied.');
       if (user.status !== 'ARCHIVED')
         throw new Error('Only archived accounts can be deleted.');
+      if (user.lastLoginAt)
+        throw new Error(
+          'This account has signed in before and cannot be permanently deleted. Keep it archived.',
+        );
       this.users.delete(id);
       return;
     }
 
-    const users = await this.dataSource.query<
-      Array<{ email: string; status: UserStatus; branchId: string | null }>
-    >('SELECT email, status, branch_id AS "branchId" FROM users WHERE id = $1', [id]);
-    const user = users[0];
-    if (!user) throw new Error('User account not found.');
-    if (allowedBranchIds && (!user.branchId || !allowedBranchIds.includes(user.branchId)))
-      throw new Error('Account company access denied.');
-    if (user.status !== 'ARCHIVED')
-      throw new Error('Only archived accounts can be deleted.');
-    const linkedEmployees = await this.dataSource.query<
-      Array<{ exists: boolean }>
-    >(
-      'SELECT EXISTS (SELECT 1 FROM employees WHERE LOWER(email) = LOWER($1)) AS exists',
-      [user.email],
-    );
-    if (linkedEmployees[0]?.exists)
-      throw new Error(
-        'This account is linked to an employee and cannot be deleted.',
-      );
-    const auditEntries = await this.dataSource.query<
-      Array<{ exists: boolean }>
-    >('SELECT EXISTS (SELECT 1 FROM audit_logs WHERE user_id = $1) AS exists', [
+    await new AccountDeletionService(this.dataSource).delete(
       id,
-    ]);
-    if (auditEntries[0]?.exists)
-      throw new Error('This account has audit history and cannot be deleted.');
-    if (allowedBranchIds) {
-      const deleted = await this.dataSource.query<Array<{ id: string }>>(
-        `WITH deleted AS (DELETE FROM users WHERE id=$1 AND branch_id=ANY($2::text[]) RETURNING id)
-         SELECT id FROM deleted`, [id, allowedBranchIds]);
-      if (!deleted[0]) throw new Error('Account company access denied.');
-    } else await this.dataSource.query('DELETE FROM users WHERE id = $1', [id]);
+      allowedBranchIds,
+      actorId,
+      actorRole,
+    );
   }
 
   async findById(id: string): Promise<UserRecord | undefined> {

@@ -10,7 +10,8 @@ export function AccountCredentialNotice() {
   return (
     <p className={styles.fieldHint}>
       A secure temporary password is generated automatically and emailed to the
-      registered address. The user must change it on first sign-in. If email
+      registered address in the background after the account is saved. Delivery
+      status updates in User Access. The user must change it on first sign-in. If email
       delivery fails, use Regenerate & email from the account actions.
     </p>
   );

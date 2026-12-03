@@ -1,10 +1,10 @@
 "use client";
 
-import { ChevronDown, Copy, Pencil, Phone, ShieldCheck, UserRound } from "lucide-react";
+import { Copy, Pencil, Phone, UserRound } from "lucide-react";
 import { useState } from "react";
 import type { WorkspaceEmployee } from "../data/people";
 import contentStyles from "./employee-content.module.css";
-import profileStyles from "./employee-hr-profile-card.module.css";
+import { EmployeeSectionHeader } from "./employee-section";
 
 const provided = (value: string) => value && value !== "Not provided";
 
@@ -23,26 +23,9 @@ export function EmployeeEmergencyContact({
   const dial = phone.replace(/[^\d+]/g, "");
 
   return (
-    <details id={id} className={profileStyles.collapsibleSection}>
-      <summary>
-        <span className={profileStyles.groupIcon}>
-          <ShieldCheck size={18} />
-        </span>
-        <span>Emergency contact</span>
-        <small>2 sections</small>
-        <ChevronDown className={profileStyles.disclosureIcon} size={17} />
-      </summary>
-      <div className={profileStyles.emergencyContent}>
-        <div className={contentStyles.header}>
-          <div className={contentStyles.heading}>
-            <div>
-              <h2>Emergency contact</h2>
-              <p className={contentStyles.description}>
-                Someone to reach when it matters most.
-              </p>
-            </div>
-          </div>
-          <button
+    <section id={id} className={contentStyles.panel} data-employee-panel data-employee-section aria-label="Emergency contact">
+        <EmployeeSectionHeader title="Emergency contact" description="A trusted contact and the employee's own phone number." icon={Phone}
+          aside={<button
             className={contentStyles.button}
             onClick={onEdit}
             type="button"
@@ -50,8 +33,8 @@ export function EmployeeEmergencyContact({
           >
             <Pencil size={15} />
             Edit contact
-          </button>
-        </div>
+          </button>}
+        />
         <div className={contentStyles.contactGrid}>
           <div className={contentStyles.surface}>
             <p className={contentStyles.eyebrow}>Primary emergency contact</p>
@@ -135,7 +118,6 @@ export function EmployeeEmergencyContact({
         <p role="status" className={contentStyles.description}>
           {feedback}
         </p>
-      </div>
-    </details>
+    </section>
   );
 }

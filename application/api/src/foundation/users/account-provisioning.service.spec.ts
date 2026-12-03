@@ -32,7 +32,7 @@ function setup() {
       row.credentialEmailStatus = 'PROCESSING';
       row.startedAt = new Date();
     }
-    if (sql.includes('SET credential_email_status=$3')) {
+    if (sql.includes('WITH updated AS (UPDATE users SET credential_email_status=')) {
       if (
         row.attemptId !== values[1] ||
         row.credentialEmailStatus !== 'PROCESSING'
@@ -79,7 +79,7 @@ function setup() {
 }
 
 describe('Account provisioning credential delivery', () => {
-  it('creates with a hash and first-login expiry and sends only to the stored email', async () => {
+  it('commits delivery intent and returns pending without waiting for SMTP or hashing twice', async () => {
     const { service, users, email, query, auth } = setup();
     const result = await service.create(
       {
@@ -92,23 +92,18 @@ describe('Account provisioning credential delivery', () => {
     );
     expect(users.createAccount).toHaveBeenCalledWith(
       expect.objectContaining({
-        passwordHash: 'one-way-hash',
-        temporaryPasswordExpiresAt: expect.any(Date),
+        passwordHash: '!credential-pending!',
+        queueCredentialEmail: true,
         actorId: actor.userId,
       }),
     );
-    const sent = email.sendCredential.mock.calls[0] as unknown as [
-      { password: string; email: string },
-    ];
-    expect(sent[0].email).toBe('person@example.test');
-    expect(JSON.stringify(result)).not.toContain(sent[0].password);
-    expect(JSON.stringify(result)).not.toContain('one-way-hash');
-    expect(result.emailDelivery).toBe('ACCEPTED_BY_PROVIDER');
+    expect(JSON.stringify(result)).not.toContain('!credential-pending!');
+    expect(result.emailDelivery).toBe('PENDING');
     expect(result.data.mustChangePassword).toBe(true);
-    expect(
-      query.mock.calls.some(([, values]) => values?.includes(sent[0].password)),
-    ).toBe(false);
-    expect(auth.revokeSessionsForUser).toHaveBeenCalledWith('user-1');
+    expect(result.data.temporaryPasswordExpiresAt).toBeNull();
+    expect(email.sendCredential).not.toHaveBeenCalled();
+    expect(auth.hashPassword).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
   });
   it('preserves failed delivery and supports secure regeneration without recreating the account', async () => {
     const { service, row, email, users } = setup();
@@ -159,6 +154,22 @@ describe('Account provisioning credential delivery', () => {
       service.regenerate(row.id, { ...actor, role: 'IT_ADMIN' }),
     ).rejects.toThrow('Only a Super Admin');
     expect(email.sendCredential).not.toHaveBeenCalled();
+  });
+  it.each(['IT_ADMIN', 'HR_ADMIN', 'BRANCH_MANAGER', 'STAFF', 'EMPLOYEE'])(
+    'lets IT Admin create an authorized %s account', async role => {
+      const { service, users, email } = setup();
+      await expect(service.create({ name: 'Person', email: 'person@example.test', role,
+        branchId: 'branch-1', employeeId: 'employee-1' }, { ...actor, role: 'IT_ADMIN' }))
+        .resolves.toMatchObject({ emailDelivery: 'PENDING' });
+      expect(users.createAccount).toHaveBeenCalledWith(expect.objectContaining({ role, allowedBranchIds: ['branch-1'], queueCredentialEmail: true }));
+      expect(email.sendCredential).not.toHaveBeenCalled();
+    },
+  );
+  it('blocks IT Admin from creating a Super Admin before saving anything', async () => {
+    const { service, users } = setup();
+    await expect(service.create({ name: 'Admin', email: 'admin2@example.test', role: 'SUPER_ADMIN' }, { ...actor, role: 'IT_ADMIN' }))
+      .rejects.toThrow('Only a Super Admin');
+    expect(users.createAccount).not.toHaveBeenCalled();
   });
   it('checks IT Admin company scope inside credential preparation and before account creation', async () => {
     const { service, row, users, email, auth } = setup();

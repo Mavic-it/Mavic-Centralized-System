@@ -3,6 +3,8 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  type OnModuleInit,
+  type OnModuleDestroy,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
@@ -15,10 +17,12 @@ import {
   AccountCredentialRepository,
   type DeliveryAccount,
 } from './account-credential.repository.js';
+import { AccountCredentialWorker } from './account-credential.worker.js';
 
 @Injectable()
-export class AccountProvisioningService {
+export class AccountProvisioningService implements OnModuleInit, OnModuleDestroy {
   private readonly credentials: AccountCredentialRepository;
+  private readonly worker: AccountCredentialWorker;
   constructor(
     db: DataSource,
     private readonly users: UserService,
@@ -26,12 +30,15 @@ export class AccountProvisioningService {
     private readonly email: EmailService,
   ) {
     this.credentials = new AccountCredentialRepository(db);
+    this.worker = new AccountCredentialWorker(db, users, auth, email);
   }
+  onModuleInit() { this.worker.start(); }
+  onModuleDestroy() { this.worker.stop(); }
 
   async create(
     input: Omit<
       CreateUserInput,
-      'passwordHash' | 'actorId' | 'temporaryPasswordExpiresAt'
+      'passwordHash' | 'actorId' | 'temporaryPasswordExpiresAt' | 'queueCredentialEmail'
     >,
     actor: AuthUserContext,
   ) {
@@ -47,24 +54,30 @@ export class AccountProvisioningService {
       if (!input.branchId || !allowedBranches.includes(input.branchId))
         throw new ForbiddenException('Account company access denied.');
     }
-    const password = generateTemporaryPassword();
     let account: Awaited<ReturnType<UserService['createAccount']>>;
     try {
       account = await this.users.createAccount({
         ...input,
-        passwordHash: this.auth.hashPassword(password),
+        // This is deliberately not a valid hash: no password can authenticate before the worker prepares delivery.
+        passwordHash: '!credential-pending!',
         actorId: actor.userId,
         allowedBranchIds: allowedBranches,
-        temporaryPasswordExpiresAt: new Date(
-          Date.now() + this.email.temporaryPasswordHours * 3_600_000,
-        ),
+        queueCredentialEmail: true,
       });
     } catch (error) {
       if (error instanceof Error && error.message === 'Account company access denied.')
         throw new ForbiddenException(error.message);
       throw error;
     }
-    return this.deliver(account.id, actor, password);
+    this.worker.wake();
+    return {
+      success: true as const,
+      data: { id: account.id, name: account.name, email: account.email, role: account.role,
+        status: account.status, branchId: account.branchId, employeeId: account.employeeId,
+        mustChangePassword: true, temporaryPasswordExpiresAt: null, credentialEmailStatus: 'PENDING' as const },
+      emailDelivery: 'PENDING' as const,
+      message: 'Account created. Credential email is queued; delivery status is shown in User Access.',
+    };
   }
 
   async regenerate(id: string, actor: AuthUserContext) {

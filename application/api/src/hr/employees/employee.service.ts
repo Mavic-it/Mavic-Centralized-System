@@ -49,6 +49,7 @@ export type EmployeeRecord = {
   workBranches?: { id: string; name: string }[];
   profilePictureUpdatedAt?: string | null;
   hasUserAccount?: boolean;
+  isSupervisorEligible?: boolean;
   phone?: string | null;
   manager?: string | null;
   managerEmployeeId?: string | null;
@@ -609,6 +610,8 @@ export class EmployeeService {
       if (branchId) parameters.push(branchId);
       const rows = await this.dataSource.query<EmployeeRecord[]>(
         `SELECT e.id, e.employee_number AS "employeeNumber", e.name, e.email,
+                EXISTS (SELECT 1 FROM users u WHERE u.employee_id = e.id
+                  AND u.status = 'ACTIVE' AND u.role IN ('HR_ADMIN', 'BRANCH_MANAGER')) AS "isSupervisorEligible",
                 COALESCE(p.name, e.position) AS position,
                 COALESCE(d.name, e.department) AS department,
                 e.department_id AS "departmentId", e.position_id AS "positionId", e.status,
@@ -796,7 +799,12 @@ export class EmployeeService {
       Array<{ id: string; name: string; status: EmployeeStatus }>
     >(
       `SELECT id, name, status FROM employees
-       WHERE branch_id = $1 AND lower(trim(name)) = lower(trim($2))
+       WHERE (branch_id = $1 OR employment->>'allWorkBranches' = 'true'
+         OR CASE WHEN jsonb_typeof(employment->'workBranchIds') = 'array'
+              THEN employment->'workBranchIds' ? $1::text ELSE false END)
+         AND lower(trim(name)) = lower(trim($2))
+         AND EXISTS (SELECT 1 FROM users u WHERE u.employee_id = employees.id
+           AND u.status = 'ACTIVE' AND u.role IN ('HR_ADMIN', 'BRANCH_MANAGER'))
        ORDER BY id LIMIT 2`,
       [branchId, name],
     );
@@ -864,16 +872,26 @@ export class EmployeeService {
         name: string;
         status: EmployeeStatus;
         branchId: string;
+        employment?: EmployeeEmployment;
+        isSupervisorEligible: boolean;
       }>
     >(
-      'SELECT id, name, status, branch_id AS "branchId" FROM employees WHERE id = $1 FOR SHARE',
+      `SELECT id, name, status, branch_id AS "branchId", employment,
+         EXISTS (SELECT 1 FROM users u WHERE u.employee_id = employees.id
+           AND u.status = 'ACTIVE' AND u.role IN ('HR_ADMIN', 'BRANCH_MANAGER')) AS "isSupervisorEligible"
+       FROM employees WHERE id = $1 FOR SHARE`,
       [supervisorEmployeeId],
     );
     const supervisor = supervisors[0];
     if (!supervisor || supervisor.status !== 'ACTIVE') {
       throw new BadRequestException('Select an active employee as supervisor.');
     }
-    if (supervisor.branchId !== branchId) {
+    if (!supervisor.isSupervisorEligible) {
+      throw new BadRequestException('Select an employee with an active Manager or HR Admin account as supervisor.');
+    }
+    if (supervisor.branchId !== branchId &&
+        !supervisor.employment?.allWorkBranches &&
+        !supervisor.employment?.workBranchIds?.includes(branchId)) {
       throw new BadRequestException(
         'Select a supervisor assigned to the employee branch.',
       );

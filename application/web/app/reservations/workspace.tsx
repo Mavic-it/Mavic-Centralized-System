@@ -528,33 +528,35 @@ export default function ReservationsWorkspace({
     setLoading(true);
     setLoadError("");
     try {
-      const access = canManage ? await loadWorkspaceBranchAccess() : null;
-      const branchRows = await reservationRequest<Branch[]>(section === "settings" ? "/payment-accounts/branches" : "/branches");
-      const policy = branchId && section !== "payments" ? await reservationRequest<typeof settings>(`/settings${qs({ branchId })}`) : null;
+      const hasWorkspaceData = section !== "settings" && section !== "payments";
+      const [access, branchRows, policy, spaceRows, metricRows, bookingRows, reportRows] =
+        await Promise.all([
+          canManage ? loadWorkspaceBranchAccess() : Promise.resolve(null),
+          reservationRequest<Branch[]>(section === "settings" ? "/payment-accounts/branches" : "/branches"),
+          branchId && section !== "payments"
+            ? reservationRequest<typeof settings>(`/settings${qs({ branchId })}`)
+            : Promise.resolve(null),
+          hasWorkspaceData
+            ? reservationRequest<Space[]>(`/spaces${qs({ branchId })}`)
+            : Promise.resolve(null),
+          hasWorkspaceData
+            ? reservationRequest<Summary>(`/summary${qs({ branchId })}`)
+            : Promise.resolve(null),
+          section === "calendar" || section === "list"
+            ? reservationRequest<Page<Booking>>(`${section === "calendar" ? "/calendar" : ""}${qs({ branchId, status, search: appliedSearch, from: windowRange.from, to: windowRange.to, page })}`)
+            : Promise.resolve(null),
+          section === "reports"
+            ? reservationRequest<Record<string, unknown>[]>(`/reports${qs({ branchId, from: windowRange.from, to: windowRange.to })}`)
+            : Promise.resolve(null),
+        ]);
       if (!current()) return;
       if (access) setBranchAccess(access);
       setBranches(branchRows);
       if (policy) setSettings(policy);
-      if (section !== "settings" && section !== "payments") {
-        const [spaceRows, metricRows] = await Promise.all([
-          reservationRequest<Space[]>(`/spaces${qs({ branchId })}`),
-          reservationRequest<Summary>(`/summary${qs({ branchId })}`),
-        ]);
-        if (!current()) return;
-        setSpaces(spaceRows);
-        setSummary(metricRows);
-        if (section === "calendar" || section === "list") {
-          const path = section === "calendar" ? "/calendar" : "";
-          const result = await reservationRequest<Page<Booking>>(`${path}${qs({ branchId, status, search: appliedSearch, from: windowRange.from, to: windowRange.to, page })}`);
-          if (!current()) return;
-          setBookings(result);
-        }
-        if (section === "reports") {
-          const result = await reservationRequest<Record<string, unknown>[]>(`/reports${qs({ branchId, from: windowRange.from, to: windowRange.to })}`);
-          if (!current()) return;
-          setReports(result);
-        }
-      }
+      if (spaceRows) setSpaces(spaceRows);
+      if (metricRows) setSummary(metricRows);
+      if (bookingRows) setBookings(bookingRows);
+      if (reportRows) setReports(reportRows);
       setLoadedKey(requestKey);
     } catch (e) {
       if (current()) setLoadError(e instanceof Error ? e.message : "Unable to load reservations.");
