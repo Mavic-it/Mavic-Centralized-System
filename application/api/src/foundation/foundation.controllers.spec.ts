@@ -237,11 +237,29 @@ describe('MSPACES foundation controllers', () => {
       employment: { employeeType: 'FULL_TIME', startDate: '2024-01-15' },
       salary: 50000,
     });
+    employees.create({
+      id: 'emp-2',
+      employeeNumber: 'EMP002',
+      branchId: 'branch-2',
+      name: 'Other Branch Employee',
+      email: 'other@mspaces.test',
+      position: 'Associate',
+      department: 'Operations',
+      status: 'ACTIVE',
+      employment: { employeeType: 'FULL_TIME', startDate: '2024-01-15' },
+    });
     const controller = new EmployeeController(employees, new UserService());
 
-    const options = await controller.accountOptions({
-      user: { role: 'IT_ADMIN' },
-    } as any);
+    const request: AuthenticatedRequest = {
+      user: {
+        userId: 'it-1',
+        email: 'it@mspaces.test',
+        role: 'IT_ADMIN',
+        branchId: 'branch-1',
+        branchIds: ['branch-1'],
+      },
+    };
+    const options = await controller.accountOptions(request);
     expect(options).toEqual([
       expect.objectContaining({
         id: 'emp-1',
@@ -260,6 +278,17 @@ describe('MSPACES foundation controllers', () => {
     expect(options[0]).not.toHaveProperty('salary');
     expect(options[0]).not.toHaveProperty('governmentIds');
     expect(options[0]).not.toHaveProperty('passwordHash');
+    // Missing branch scope must fail closed when no AuthService is available.
+    await expect(
+      controller.accountOptions({
+        user: {
+          userId: 'it-1',
+          email: 'it@mspaces.test',
+          role: 'IT_ADMIN',
+          branchId: null,
+        },
+      }),
+    ).rejects.toThrow('Account branch access is unavailable.');
     await expect(
       controller.accountOptions({ user: { role: 'HR_ADMIN' } } as any),
     ).rejects.toThrow(ForbiddenException);
