@@ -12,6 +12,7 @@ export type WorkspaceEmployee = {
   name: string;
   email: string;
   hasUserAccount?: boolean;
+  isSupervisorEligible?: boolean;
   branchId?: string;
   workBranchIds?: string[];
   workBranches?: { id: string; name: string }[];

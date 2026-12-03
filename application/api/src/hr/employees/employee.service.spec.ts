@@ -176,7 +176,11 @@ describe('EmployeeService generated employee numbers', () => {
     });
   });
 
-  it('persists a linked supervisor, effective work schedule, and initial history transactionally', async () => {
+  it.each([
+    { branchId: 'branch-1', employment: {} },
+    { branchId: 'branch-2', employment: { workBranchIds: ['branch-2', 'branch-1'] } },
+    { branchId: 'branch-2', employment: { allWorkBranches: true } },
+  ])('persists a linked supervisor covering the employee branch: %j', async (assignment) => {
     const queries: Array<{ sql: string; parameters?: unknown[] }> = [];
     const query = async (sql: string, parameters?: unknown[]) => {
       if (sql.includes("SELECT id FROM branches WHERE id=ANY")) return [{ id: 'branch-1' }];
@@ -188,7 +192,8 @@ describe('EmployeeService generated employee numbers', () => {
             id: 'manager-1',
             name: 'Manager Name',
             status: 'ACTIVE',
-            branchId: 'branch-1',
+            isSupervisorEligible: true,
+            ...assignment,
           },
         ];
       }
@@ -271,6 +276,31 @@ describe('EmployeeService generated employee numbers', () => {
           parameters?.[3] === '2026-01-01',
       ),
     ).toBe(true);
+  });
+
+  it.each([
+    { status: 'ACTIVE', isSupervisorEligible: true, employment: { workBranchIds: ['branch-2'] }, error: 'assigned to the employee branch' },
+    { status: 'ACTIVE', isSupervisorEligible: true, employment: {}, error: 'assigned to the employee branch' },
+    { status: 'INACTIVE', isSupervisorEligible: true, employment: { allWorkBranches: true }, error: 'active employee' },
+    { status: 'ACTIVE', isSupervisorEligible: false, employment: { allWorkBranches: true }, error: 'active Manager or HR Admin account' },
+  ])('rejects an unavailable supervisor: %j', async ({ status, isSupervisorEligible, employment, error }) => {
+    const query = async (sql: string) => {
+      if (sql.includes('SELECT id FROM branches WHERE id=ANY')) return [{ id: 'branch-1' }];
+      if (sql.includes('FROM employees WHERE id = $1 FOR SHARE')) {
+        return [{ id: 'manager-1', name: 'Manager', branchId: 'branch-2', status, employment, isSupervisorEligible }];
+      }
+      return [];
+    };
+    const dataSource = {
+      transaction: async (callback: (manager: { query: typeof query }) => unknown) => callback({ query }),
+    } as unknown as DataSource;
+    await expect(new EmployeeService(dataSource).createEmployee({
+      branchId: 'branch-1', name: 'Employee', email: 'employee@example.test',
+      position: 'Associate', department: 'Operations', status: 'ACTIVE',
+      employment: { employeeType: 'FULL_TIME', startDate: '2026-01-01' },
+      managerEmployeeId: 'manager-1',
+      workSchedule: { timeZone: 'Asia/Manila', workDays: [1, 2, 3, 4, 5], shiftStart: '09:00', shiftEnd: '18:00', breakMinutes: 0, graceMinutes: 0 },
+    })).rejects.toThrow(error);
   });
 
   it('requires an employee link when a supervisor name cannot be resolved uniquely', async () => {

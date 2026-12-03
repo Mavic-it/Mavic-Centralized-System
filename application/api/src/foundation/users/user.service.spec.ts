@@ -118,6 +118,14 @@ describe('UserService account lifecycle', () => {
       service.findByEmail('active@example.test'),
     ).resolves.toBeDefined();
   });
+  it('allows an unused archived employee-linked account but protects signed-in accounts', async () => {
+    const service = new UserService();
+    service.create({ id:'unused-linked',email:'linked@example.test',name:'Linked',role:'EMPLOYEE',status:'ARCHIVED',employeeId:'employee-1',lastLoginAt:null });
+    await expect(service.deleteAccount('unused-linked',undefined,'admin','SUPER_ADMIN')).resolves.toBeUndefined();
+    service.create({ id:'used',email:'used@example.test',name:'Used',role:'EMPLOYEE',status:'ARCHIVED',lastLoginAt:'2026-12-01T00:00:00Z' });
+    await expect(service.deleteAccount('used',undefined,'admin','SUPER_ADMIN')).rejects.toThrow('signed in before');
+    await expect(service.deleteAccount('used',undefined,'used','SUPER_ADMIN')).rejects.toThrow('own account');
+  });
 
   it('allows a Super Admin without employee or branch assignments', async () => {
     const account = await new UserService().createAccount({

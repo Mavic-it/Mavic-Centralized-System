@@ -126,8 +126,14 @@ export function buildEmployeeCreatePayload(
 
 export function eligibleEmployeeManagers(
   employees: WorkspaceEmployee[],
+  branchId?: string,
 ): WorkspaceEmployee[] {
-  return employees.filter((employee) => employee.status === "ACTIVE");
+  return employees.filter((employee) => employee.status === "ACTIVE" && employee.isSupervisorEligible === true &&
+    (branchId === undefined || employeeWorksAtBranch(employee, branchId)));
+}
+
+export function employeeWorksAtBranch(employee: WorkspaceEmployee, branchId: string): boolean {
+  return Boolean(branchId && (employee.branchId === branchId || employee.allWorkBranches || employee.workBranchIds?.includes(branchId)));
 }
 
 export function employeeWorkBranchPayload(values: Record<string, FormDataEntryValue | FormDataEntryValue[]>) {

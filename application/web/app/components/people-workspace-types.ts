@@ -33,6 +33,7 @@ export type EmployeeApiRecord = {
   name: string;
   email: string;
   hasUserAccount?: boolean;
+  isSupervisorEligible?: boolean;
   branchId: string;
   branchName?: string | null;
   workBranches?: { id: string; name: string }[];

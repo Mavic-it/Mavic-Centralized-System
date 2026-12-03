@@ -1,5 +1,6 @@
 import type { AuthenticatedRequest } from '../../foundation/auth/auth.context.js';
 import { UserService } from '../../foundation/users/user.service.js';
+import { AuthService } from '../../foundation/auth/auth.service.js';
 import {
   BadRequestException,
   ForbiddenException,
@@ -105,12 +106,41 @@ describe('EmployeeController sensitive-field filtering', () => {
       } as unknown as UserService,
     );
     const request = {
-      user: { userId: 'it-1', role: 'IT_ADMIN' },
+      user: { userId: 'it-1', role: 'IT_ADMIN', branchIds: ['branch-1'] },
     } as AuthenticatedRequest;
 
     await expect(controller.accountOptions(request)).resolves.toEqual([
       expect.objectContaining({ id: 'employee-1', hasUserAccount: true }),
     ]);
+  });
+
+  it('limits IT account choices to current authorized primary branches and omits HR fields', async () => {
+    const list = vi.fn(async () => [
+      { id: 'inside', employeeNumber: 'EMP001', name: 'Inside', email: 'inside@example.test', branchId: 'makati', governmentIds: ['private'] },
+      { id: 'outside', employeeNumber: 'EMP002', name: 'Outside', email: 'outside@example.test', branchId: 'ortigas' },
+    ]);
+    const getBranchAccess = vi.fn().mockResolvedValue({ branches: [{ id: 'makati' }] });
+    const controller = new EmployeeController({ list } as unknown as EmployeeService,
+      { listAccountEmails: async () => [], listLinkedEmployeeIds: async () => [] } as unknown as UserService,
+      undefined, undefined, { getBranchAccess } as unknown as AuthService);
+    const request = { user: { userId: 'it', role: 'IT_ADMIN', branchId: null } } as AuthenticatedRequest;
+    const result = await controller.accountOptions(request);
+    expect(getBranchAccess).toHaveBeenCalledWith('it');
+    expect(list).toHaveBeenCalledWith('makati');
+    expect(result.map(employee => employee.id)).toEqual(['inside']);
+    expect(result[0]).not.toHaveProperty('governmentIds');
+    list.mockClear();
+    request.user!.branchIds = [];
+    expect(await controller.accountOptions(request)).toEqual([]);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when IT account branch access cannot be resolved', async () => {
+    const list = vi.fn();
+    const controller = new EmployeeController({ list } as unknown as EmployeeService, {} as UserService);
+    await expect(controller.accountOptions({ user: { userId: 'it', role: 'IT_ADMIN' } } as AuthenticatedRequest))
+      .rejects.toThrow('Account branch access is unavailable');
+    expect(list).not.toHaveBeenCalled();
   });
 
   it('does not infer a Super Admin employee link from matching email alone', async () => {

@@ -68,7 +68,7 @@
   content: "−";
 }
 .event .eventHeading h3 {
-  font-size: var(--app-header-size);
+  font-size: calc(14px * var(--app-text-scale, 1));
 }
 .event .eventHeading p {
   font-size: calc(12px * var(--app-text-scale, 1));

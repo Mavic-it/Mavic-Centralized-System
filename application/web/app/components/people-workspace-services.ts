@@ -114,6 +114,7 @@ export function toWorkspaceEmployee(
     name: employee.name ?? "Unnamed employee",
     email: employee.email,
     hasUserAccount: employee.hasUserAccount,
+    isSupervisorEligible: employee.isSupervisorEligible,
     branchId: employee.branchId,
     profilePictureUpdatedAt: employee.profilePictureUpdatedAt,
     phone: employee.phone ?? "Not provided",

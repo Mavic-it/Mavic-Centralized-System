@@ -1,4 +1,5 @@
 "use client";
+import { EmployeeSectionHeader } from "./employee-section";
 import { FormLayout } from "@/app/components/ui/form-layout";
 import { CurrentScheduleLoading, EmployeeScheduleLoading } from "./employee-section-loading";
 
@@ -9,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import {
   CalendarClock,
+  Clock3,
   ChevronLeft,
   ChevronRight,
   Pencil,
@@ -406,9 +408,14 @@ export default function EmployeeWorkScheduleCard({
       aria-labelledby="employee-work-schedule-title"
       className={styles.card}
       data-employee-panel
+      data-employee-section
     >
-      <div className={styles.header}>
-        <h3 id="employee-work-schedule-title">Work schedule</h3>
+      <EmployeeSectionHeader
+        id="employee-work-schedule-title"
+        title="Work schedule"
+        description="Recurring hours, dated shifts and work locations."
+        icon={Clock3}
+        aside={<>
         <Link href="/attendance/official-business">File / view Official Business</Link>
         {canManage && !isEditing && (
           <IconActionButton
@@ -421,7 +428,8 @@ export default function EmployeeWorkScheduleCard({
             }}
           />
         )}
-      </div>
+        </>}
+      />
 
       {scheduleQuery.isLoading && (
         <CurrentScheduleLoading />

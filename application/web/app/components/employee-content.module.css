@@ -1,3 +1,10 @@
+.panel {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
 .header {
   display: flex;
   align-items: center;
@@ -104,15 +111,15 @@
 }
 .surface {
   border: 1px solid var(--ws-border, var(--border));
-  border-radius: 16px;
-  padding: 22px;
-  background: linear-gradient(125deg, var(--surface), var(--surface-subtle));
+  border-radius: 10px;
+  padding: 20px;
+  background: var(--surface);
   min-width: 0;
 }
 .contactGrid {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
 .person {
   display: flex;

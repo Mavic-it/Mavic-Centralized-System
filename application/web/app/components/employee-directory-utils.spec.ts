@@ -18,6 +18,7 @@ const employee = (
   name: `Employee ${id}`,
   email: `${id}@example.test`,
   branchId: "branch-1",
+  isSupervisorEligible: true,
   phone: "",
   position,
   department: "Operations",
@@ -76,21 +77,32 @@ describe("employee directory utilities", () => {
     expect(payload.managerEmployeeId).toBe("employee-manager-1");
   });
 
-  it("offers active employee records as supervisor candidates", () => {
+  it("offers only active manager and HR account holders as supervisor candidates", () => {
     const candidates = [
       employee("manager", "Branch Manager"),
-      employee("it-admin", "IT Administrator"),
-      employee("supervisor", "Shift Supervisor"),
-      employee("staff", "Operations Associate"),
+      { ...employee("it-admin", "IT Administrator"), isSupervisorEligible: false },
+      employee("hr", "HR Administrator"),
+      { ...employee("staff", "Operations Associate"), isSupervisorEligible: false },
+      { ...employee("unlinked", "Manager"), isSupervisorEligible: undefined },
       employee("inactive-manager", "Manager", "INACTIVE"),
     ];
 
     expect(eligibleEmployeeManagers(candidates).map(({ id }) => id)).toEqual([
       "manager",
-      "it-admin",
-      "supervisor",
-      "staff",
+      "hr",
     ]);
+  });
+
+  it("offers managers covering the primary branch through any work assignment", () => {
+    const primary = employee("primary", "Manager");
+    const secondary = { ...employee("secondary", "Manager"), branchId: "branch-2", workBranchIds: ["branch-2", "branch-1"] };
+    const all = { ...employee("all", "Manager"), branchId: "branch-2", allWorkBranches: true };
+    const unrelated = { ...employee("unrelated", "Manager"), branchId: "branch-2" };
+    const inactive = { ...secondary, id: "inactive", status: "INACTIVE" as const };
+    const candidates = [primary, secondary, all, unrelated, inactive];
+    expect(eligibleEmployeeManagers(candidates, "branch-1").map(({ id }) => id)).toEqual(["primary", "secondary", "all"]);
+    expect(eligibleEmployeeManagers(candidates, "branch-3").map(({ id }) => id)).toEqual(["all"]);
+    expect(eligibleEmployeeManagers(candidates, "")).toEqual([]);
   });
 
   it("includes a custom attendance schedule only when selected", () => {

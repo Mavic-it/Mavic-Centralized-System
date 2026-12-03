@@ -14,6 +14,7 @@ import directory from "./admin-directory.module.css";
 import { EmployeeEmergencyContact } from "./employee-emergency-contact";
 import { PersonAvatar } from "./person-avatar";
 import { EmployeeProfileTabs } from "./employee-profile-tabs";
+import { EmployeeSectionHeader } from "./employee-section";
 import profileTabs from "./employee-profile-tabs.module.css";
 import { EmployeeIncidentHistory } from "./employee-incident-history";
 import { RealtimeQueryProvider } from "./realtime-query-provider";
@@ -21,6 +22,7 @@ import AnalyticsWorkspace from "../analytics/workspace";
 
 import {
   ArrowLeft,
+  BriefcaseBusiness,
   Camera,
   ChevronRight,
   CircleAlert,
@@ -286,6 +288,7 @@ export default function PeopleWorkspace({
         mode === "users" ? styles.userWorkspace : "",
         mode === "me" ? `${styles.portalPage} ${styles.employeeFilePage}` : "",
         mode === "employee-profile" ? styles.employeeFilePage : "",
+        mode === "employees" ? styles.employeeDirectoryPage : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -354,6 +357,7 @@ function EmployeeDirectoryContent() {
   const [tablePage, setTablePage] = useState(1);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [employeeCreationStage, setEmployeeCreationStage] = useState<"record" | "photo">("record");
   const [selectedEmployeeBranchId, setSelectedEmployeeBranchId] = useState("");
   const directoryAccess = useQuery({ queryKey: ["directory-branch-access"], queryFn: loadWorkspaceBranchAccess });
   const employeesQuery = useQuery({
@@ -404,12 +408,14 @@ function EmployeeDirectoryContent() {
       payload: ReturnType<typeof buildEmployeeCreatePayload>;
       profilePicture: File | null;
     }) => {
+      setEmployeeCreationStage("record");
       const employee = await hrRequest<EmployeeApiRecord>("employees", "", {
         method: "POST",
         body: JSON.stringify(payload),
       });
       if (!profilePicture) return { employee };
       try {
+        setEmployeeCreationStage("photo");
         await uploadEmployeeProfilePicture(employee.id, profilePicture);
         return { employee };
       } catch (error) {
@@ -421,7 +427,8 @@ function EmployeeDirectoryContent() {
       }
     },
     onSuccess: async ({ employee, profilePictureError }) => {
-      await queryClient.invalidateQueries({ queryKey: ["employees"] });
+      queryClient.setQueryData(["employee", employee.id], toWorkspaceEmployee(employee));
+      void queryClient.invalidateQueries({ queryKey: ["employees"] });
       setIsCreateOpen(false);
       setCreateError(null);
       if (profilePictureError) {
@@ -545,6 +552,12 @@ function EmployeeDirectoryContent() {
               ))}
             </select>
           </label>
+          {(query || branchFilter || departmentFilter || employmentFilter || status !== "ALL") && (
+            <button className={styles.directoryReset} type="button" onClick={() => {
+              setQuery(""); setDepartmentFilter(""); setEmploymentFilter(""); setStatus("ALL");
+              setTablePage(1); void changeDirectoryBranch("");
+            }}>Reset filters</button>
+          )}
           </div>
           <span className={styles.resultCount} aria-live="polite">
             {employeesQuery.isLoading
@@ -811,12 +824,9 @@ function EmployeeDirectoryContent() {
                     <span className={styles.fieldLabel}>
                       Manager / supervisor{" "}
                     </span>
-                    <select name="managerEmployeeId">
+                    <select key={employeeBranchId} name="managerEmployeeId">
                       <option value="">No manager assigned</option>
-                      {eligibleEmployeeManagers(allEmployees)
-                        .filter(
-                          (manager) => manager.branchId === employeeBranchId,
-                        )
+                      {eligibleEmployeeManagers(allEmployees, employeeBranchId)
                         .map((manager) => (
                           <option key={manager.id} value={manager.id}>
                             {manager.name} · {manager.position}
@@ -833,13 +843,14 @@ function EmployeeDirectoryContent() {
                 <div className={styles.formSectionFields}>
                   <EmployeeEmploymentFields
                     labelClassName={styles.fieldLabel}
-                  />
-                  <label>
-                    <span className={styles.fieldLabel}>
-                      Start date <RequiredMark />
-                    </span>
-                    <input name="startDate" required type="date" />
-                  </label>
+                  >
+                    <label>
+                      <span className={styles.fieldLabel}>
+                        Start date <RequiredMark />
+                      </span>
+                      <input name="startDate" required type="date" />
+                    </label>
+                  </EmployeeEmploymentFields>
                   <label>
                     <span className={styles.fieldLabel}>
                       Status <RequiredMark />
@@ -1032,7 +1043,7 @@ function EmployeeDirectoryContent() {
                   }
                   type="submit"
                 >
-                  {createMutation.isPending ? "Creating..." : "Create employee"}
+                  {createMutation.isPending ? employeeCreationStage === "photo" ? "Uploading photo..." : "Creating..." : "Create employee"}
                 </button>
               </div>
             </FormLayout>
@@ -1104,6 +1115,7 @@ function EmployeeProfileContent({
   const [isEditingEmergencyContact, setIsEditingEmergencyContact] =
     useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const deleteCancelRef = useRef<HTMLButtonElement>(null);
   const requestedProfileSection = searchParams.get("section");
   const employeeProfileSections: EmployeeProfileSectionId[] =
     role === "IT_ADMIN"
@@ -1155,6 +1167,12 @@ function EmployeeProfileContent({
     },
     enabled: Boolean(employee?.branchId && canManageEmployees),
   });
+  const eligibleSupervisors = eligibleEmployeeManagers(
+    supervisorOptionsQuery.data ?? [], employee?.branchId,
+  ).filter((candidate) => candidate.id !== employee?.id);
+  const currentSupervisorAvailable = eligibleSupervisors.some(
+    (candidate) => candidate.id === employee?.managerEmployeeId,
+  );
   const updateMutation = useMutation({
     mutationFn: (values: Record<string, FormDataEntryValue | string[] | boolean | undefined>) =>
       hrRequest<EmployeeApiRecord>("employees", `/${employeeId}`, {
@@ -1449,9 +1467,11 @@ function EmployeeProfileContent({
           aria-labelledby={`employee-file-content-tab-${activeProfileSection}`}
         >
           {activeProfileSection === "work-information" && (
-            <section className={styles.panel}>
-              <SectionTitle
+            <section className={styles.panel} data-employee-section>
+              <EmployeeSectionHeader
                 title="Employment & HR Profile"
+                icon={BriefcaseBusiness}
+                description="Employment, personal information and HR records."
                 aside={
                   canManageEmployees ? (
                     <IconActionButton
@@ -1476,7 +1496,7 @@ function EmployeeProfileContent({
                   collapsible
                   employee={employee}
                   employeeId={employeeId}
-                  hideHeader={canManageEmployees}
+                  hideHeader
                   hideEditButton={canManageEmployees}
                   onNotice={onNotice}
                   role={role}
@@ -1732,8 +1752,9 @@ function EmployeeProfileContent({
                 <label>
                   <ModalFieldLabel>Manager / supervisor</ModalFieldLabel>
                   <select
+                    key={currentSupervisorAvailable ? employee.managerEmployeeId : "__unlinked__"}
                     defaultValue={
-                      employee.managerEmployeeId ??
+                      currentSupervisorAvailable ? employee.managerEmployeeId ?? "" :
                       (employee.manager !== "Not assigned"
                         ? "__unlinked__"
                         : "")
@@ -1747,18 +1768,12 @@ function EmployeeProfileContent({
                     <option value="">No manager assigned</option>
                     {employee.manager &&
                       employee.manager !== "Not assigned" &&
-                      !employee.managerEmployeeId && (
-                        <option value="__unlinked__">
-                          Unlinked record: {employee.manager}
+                      !currentSupervisorAvailable && (
+                        <option value="__unlinked__" disabled>
+                          Keep existing assignment
                         </option>
                       )}
-                    {(supervisorOptionsQuery.data ?? [])
-                      .filter(
-                        (candidate) =>
-                          candidate.branchId === employee.branchId &&
-                          (candidate.status === "ACTIVE" ||
-                            candidate.id === employee.managerEmployeeId),
-                      )
+                    {eligibleSupervisors
                       .map((candidate) => (
                         <option key={candidate.id} value={candidate.id}>
                           {candidate.name} · {candidate.position}
@@ -1979,30 +1994,34 @@ function EmployeeProfileContent({
       {isDeleting && (
         <Modal
           presentation="center"
+          role="alertdialog"
           aria-labelledby="delete-employee-title"
-          className={`${styles.modal} ${styles.compactModal}`}
+          aria-describedby="delete-employee-description"
+          initialFocusRef={deleteCancelRef}
+          className={styles.employeeDeleteDialog}
           onClose={() => setIsDeleting(false)}
           busy={deleteMutation.isPending}
         >
-          <div className={styles.modalHeader}>
-            <div>
+          <div className={styles.employeeDeleteHeader}>
+            <span className={styles.employeeDeleteIcon} aria-hidden="true"><Trash2 size={20} /></span>
+            <div className={styles.employeeDeleteHeading}>
               <h2 id="delete-employee-title">Delete employee?</h2>
             </div>
             <IconActionButton
               icon={X}
-              label="Close"
-              className={styles.closeButton}
+              label="Close delete confirmation"
               disabled={deleteMutation.isPending}
               onClick={() => setIsDeleting(false)}
               type="button"
             />
           </div>
-          <p className={styles.modalCopy}>
-            This removes {employee.name}. Related records will block deletion.
-          </p>
-          <div className={styles.modalActions}>
+          <div id="delete-employee-description" className={styles.employeeDeleteBody}>
+            <p>You are about to delete <strong>{employee.name}</strong> from the employee directory.</p>
+            <p className={styles.employeeDeleteNote}>Employees with related records cannot be deleted.</p>
+          </div>
+          <div className={styles.employeeDeleteActions}>
             <button
-              className={styles.secondaryButton}
+              ref={deleteCancelRef}
               disabled={deleteMutation.isPending}
               onClick={() => setIsDeleting(false)}
               type="button"
@@ -2010,11 +2029,12 @@ function EmployeeProfileContent({
               Cancel
             </button>
             <button
-              className={styles.dangerButton}
+              className={styles.employeeDeleteConfirm}
               disabled={deleteMutation.isPending}
               onClick={() => deleteMutation.mutate()}
               type="button"
             >
+              {deleteMutation.isPending && <LoaderCircle size={15} className="loading-spinner" aria-hidden="true" />}
               {deleteMutation.isPending ? "Deleting..." : "Delete employee"}
             </button>
           </div>
@@ -2542,6 +2562,9 @@ function UserAccessContent({
       const users = Array.isArray(payload) ? payload : (payload.data ?? []);
       return users.map(toWorkspaceAccount);
     },
+    refetchInterval: (query) => query.state.data?.some(account =>
+      account.credentialEmailStatus === "PENDING" || account.credentialEmailStatus === "PROCESSING",
+    ) ? 3_000 : false,
   });
   const accounts = accountsQuery.data ?? [];
   const employeesQuery = useQuery({
@@ -2745,13 +2768,25 @@ function UserAccessContent({
     setActionError(null);
     try {
       await usersRequest(`/${account.id}`, { method: "DELETE" });
-      await queryClient.invalidateQueries({ queryKey: ["users"] });
+      queryClient.setQueryData<WorkspaceAccount[]>(["users"], (current) =>
+        current?.filter((candidate) => candidate.id !== account.id),
+      );
       setPendingDelete(null);
+      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["employees", "account-creation"],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["employees"] });
+      if (account.employeeId)
+        void queryClient.invalidateQueries({
+          queryKey: ["employee", account.employeeId],
+        });
       onNotice("Account deleted permanently.");
     } catch (error: unknown) {
-      notifyError(
-        error instanceof Error ? error.message : "Unable to delete account.",
-      );
+      const message =
+        error instanceof Error ? error.message : "Unable to delete account.";
+      setActionError(message);
+      notifyError(message);
     } finally {
       setIsActionPending(false);
     }
@@ -2874,11 +2909,17 @@ function UserAccessContent({
         body: JSON.stringify(accountValues),
       });
       if (!payload.data) throw new Error("Unable to create account.");
-      await queryClient.invalidateQueries({ queryKey: ["users"] });
-      await queryClient.invalidateQueries({
-        queryKey: ["employees", "account-creation"],
-      });
+      const createdAccount = Array.isArray(payload.data) ? payload.data[0] : payload.data;
+      if (!createdAccount) throw new Error("Unable to create account.");
+      queryClient.setQueryData<WorkspaceAccount[]>(["users"], (current = []) => [
+        ...current.filter(account => account.id !== createdAccount.id), toWorkspaceAccount(createdAccount),
+      ]);
+      queryClient.setQueryData<EmployeeApiRecord[]>(["employees", "account-creation"], current =>
+        current?.map(employee => employee.id === createdAccount.employeeId ? { ...employee, hasUserAccount: true } : employee),
+      );
       closeCreateAccountModal();
+      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      void queryClient.invalidateQueries({ queryKey: ["employees", "account-creation"] });
       if (payload.emailDelivery === "FAILED")
         notifyError(
           payload.message ??
@@ -2887,7 +2928,9 @@ function UserAccessContent({
       else
         onNotice(
           payload.message ??
-            "Account created. Credential email accepted by the provider.",
+            (payload.emailDelivery === "PENDING"
+              ? "Account created. Credential email is queued."
+              : "Account created. Credential email accepted by the provider."),
         );
       formElement.reset();
     } catch (error: unknown) {
@@ -2896,8 +2939,8 @@ function UserAccessContent({
           ? error.message
           : "Account creation could not be confirmed. Refresh the account list before retrying.",
       );
-      await queryClient.invalidateQueries({ queryKey: ["users"] });
-      await queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      void queryClient.invalidateQueries({
         queryKey: ["employees", "account-creation"],
       });
     } finally {
@@ -3793,7 +3836,7 @@ function UserAccessContent({
                         }
                       >
                         <option value="">Select active branch</option>
-                        {!createFollowsEmployeeBranch && roleSupportsAllBranches(
+                        {currentRole === "SUPER_ADMIN" && !createFollowsEmployeeBranch && roleSupportsAllBranches(
                           createRole as WorkspaceAccount["role"],
                         ) && <option value="ALL">All branches</option>}
                         {(branchesQuery.data ?? [])
@@ -4120,9 +4163,9 @@ function UserAccessContent({
             />
           </div>
           <p className={styles.modalCopy}>
-            This permanently deletes {pendingDelete.name}. It is allowed only
-            for archived accounts that are not linked to an employee and have no
-            audit history.
+            Permanently delete the unused account for {pendingDelete.name}?
+            The employee record and existing administrative audit history will be kept.
+            Only archived accounts with no sign-in or operational history can be deleted.
           </p>
           {actionError && (
             <p className={styles.formError} role="alert">

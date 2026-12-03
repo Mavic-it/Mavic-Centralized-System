@@ -54,9 +54,9 @@
   padding: 12px;
 }
 .currentSchedule.currentSchedule {
-  border-radius: 14px;
-  padding: 20px;
-  background: linear-gradient(120deg, var(--primary-soft), var(--surface-subtle));
+  border-radius: 10px;
+  padding: 16px;
+  background: var(--surface-subtle);
   border-color: var(--border);
   gap: 8px;
 }

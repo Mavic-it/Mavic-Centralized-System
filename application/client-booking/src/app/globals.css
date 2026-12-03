@@ -363,6 +363,13 @@ svg {
   color: var(--muted);
   font-size: 11px;
 }
+.field input[aria-invalid="true"] {
+  border-color: var(--red);
+}
+.field .field-error {
+  color: var(--red);
+  font-size: 12px;
+}
 .type-tabs {
   display: flex;
   gap: 5px;

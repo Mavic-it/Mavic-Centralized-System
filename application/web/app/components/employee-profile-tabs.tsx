@@ -10,6 +10,14 @@ type ProfileTab = {
   icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }>;
 };
 
+function revealTab(rail: HTMLDivElement, tab: HTMLElement) {
+  const bounds = rail.getBoundingClientRect();
+  const item = tab.getBoundingClientRect();
+  const delta = item.left < bounds.left ? item.left - bounds.left - 8
+    : item.right > bounds.right ? item.right - bounds.right + 8 : 0;
+  if (delta) rail.scrollBy({ left: delta, behavior: "instant" });
+}
+
 export function EmployeeProfileTabs({ tabs, activeId, onSelect, panelId, label }: {
   tabs: ProfileTab[];
   activeId: string;
@@ -23,11 +31,7 @@ export function EmployeeProfileTabs({ tabs, activeId, onSelect, panelId, label }
     const active = rail?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!rail || !active) return;
     // Reveal the selected tab without moving the page vertically.
-    const bounds = rail.getBoundingClientRect();
-    const item = active.getBoundingClientRect();
-    const delta = item.left < bounds.left ? item.left - bounds.left - 8
-      : item.right > bounds.right ? item.right - bounds.right + 8 : 0;
-    if (delta) rail.scrollBy({ left: delta, behavior: "instant" });
+    revealTab(rail, active);
   }, [activeId]);
 
   return <div className={styles.shell}>
@@ -46,7 +50,7 @@ export function EmployeeProfileTabs({ tabs, activeId, onSelect, panelId, label }
         const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
           : (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
         buttons[next]?.focus({ preventScroll: true });
-        buttons[next]?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        if (buttons[next]) revealTab(event.currentTarget, buttons[next]);
       }}>
       {tabs.map(({ id, label: text, description, icon: Icon }) => <button
         key={id} data-tab-id={id} id={`${panelId}-tab-${id}`} role="tab" type="button"

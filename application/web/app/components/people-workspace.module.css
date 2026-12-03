@@ -1,5 +1,6 @@
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   margin: 0;
   min-width: 0;
@@ -3112,7 +3113,7 @@
 
 /* Employee 201 file: scoped identity and compact section navigation. */
 .employeeWorkspace.employeeFilePage .backLink { justify-self:start; font-size:calc(12px * var(--app-text-scale, 1)); }
-.employeeWorkspace.employeeFilePage .profileHero { border-top:1px solid var(--border); background:linear-gradient(110deg,var(--surface) 60%,var(--surface-subtle)); border-radius:14px; padding:26px; gap:20px; flex-wrap:wrap; }
+.employeeWorkspace.employeeFilePage .profileHero { border:1px solid var(--ws-border); background:var(--ws-surface); border-radius:12px; padding:20px; gap:20px; flex-wrap:wrap; box-shadow:none; }
 .employeeWorkspace.employeeFilePage .profileIdentity { flex:1 1 250px; min-width:0; }
 .employeeWorkspace.employeeFilePage .profileIdentity h2 { font-size:var(--app-header-size); margin:5px 0 8px; line-height:1.25; }
 .employeeWorkspace.employeeFilePage .profileAvatar { border-radius:50%; background:var(--ws-brand-soft); color:var(--primary-dark); }
@@ -3124,6 +3125,70 @@
 .employeeWorkspace.employeeFilePage .profileFactsLoading > div:last-child { border-right:0; }
 @media(max-width:760px) { .employeeWorkspace.employeeFilePage .profileFactsLoading { grid-template-columns:repeat(2,minmax(0,1fr)); } .employeeWorkspace.employeeFilePage .profileFactsLoading > div:nth-child(2) { border-right:0; } .employeeWorkspace.employeeFilePage .profileFactsLoading > div:nth-child(-n+2) { border-bottom:1px solid var(--ws-border); } }
 @media(max-width:600px) { .employeeWorkspace.employeeFilePage .profileHero { padding:22px 18px; gap:16px; } .employeeWorkspace.employeeFilePage .profileIdentity { flex-basis:160px; } .employeeWorkspace.employeeFilePage .profileIdentity h2 { font-size:var(--app-header-size); } .employeeWorkspace.employeeFilePage .employeeFileNav .sectionSwitcherButton { padding:12px; } }
+
+/* One frame for all six employee-file sections, including shared portal cards. */
+.employeeWorkspace.employeeDirectoryPage .panel {
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.employeeDirectoryPage .directoryFilters {
+  padding: 16px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.directoryReset { grid-column: 1 / -1; justify-self: start; background: transparent; border: 0; color: var(--primary-dark); font: inherit; font-size: calc(12px * var(--app-text-scale, 1)); padding: 4px 0; cursor: pointer; }
+.directoryReset:hover { text-decoration: underline; }
+.directoryReset:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
+/* Destructive confirmation uses a compact, readable dialog instead of form spacing. */
+.employeeDeleteDialog.employeeDeleteDialog:global(.app-modal[data-presentation="center"]) {
+  width: min(480px, calc(100vw - 32px));
+  max-width: 480px;
+  padding: 24px;
+  border-radius: 14px;
+}
+.employeeDeleteHeader { display: flex; align-items: center; gap: 12px; }
+.employeeDeleteHeading { flex: 1; min-width: 0; }
+.employeeDeleteHeading h2 { margin: 0; font-size: var(--app-header-size, 18px); line-height: 1.4; color: var(--text-primary); }
+.employeeDeleteIcon { display: grid; place-items: center; flex: 0 0 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--status-danger, #b4232f) 12%, var(--surface)); color: var(--status-danger, #b4232f); }
+.employeeDeleteBody { margin-top: 20px; }
+.employeeDeleteBody p { margin: 0; color: var(--text-secondary); font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.7; overflow-wrap: anywhere; }
+.employeeDeleteBody strong { color: var(--text-primary); font-weight: 600; }
+.employeeDeleteBody .employeeDeleteNote { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--surface-subtle); font-size: calc(12px * var(--app-text-scale, 1)); }
+.employeeDeleteActions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.employeeDeleteActions > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 10px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-primary); font: inherit; font-size: calc(13px * var(--app-text-scale, 1)); cursor: pointer; }
+.employeeDeleteActions > button:hover:not(:disabled) { background: var(--surface-subtle); }
+.employeeDeleteActions > .employeeDeleteConfirm { background: #b4232f; color: #fff; border-color: transparent; }
+.employeeDeleteActions > .employeeDeleteConfirm:hover:not(:disabled) { background: #b4232f; filter: brightness(0.9); }
+.employeeDeleteActions > button:disabled { opacity: 0.6; cursor: wait; }
+.employeeDeleteActions > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+@media(max-width:480px) {
+  .employeeDeleteDialog.employeeDeleteDialog:global(.app-modal[data-presentation="center"]) { padding: 20px; }
+  .employeeDeleteActions > button { flex: 1; }
+}
+.employeeWorkspace.employeeFilePage .sectionSwitcherContent > :global([data-employee-section]) {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 20px;
+  border: 1px solid var(--ws-border);
+  border-radius: 12px;
+  background: var(--ws-surface);
+  box-shadow: none;
+}
+.employeeWorkspace.employeeFilePage .sectionSwitcherContent :global([data-employee-panel="embedded"]) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.employeeWorkspace.employeeFilePage :global([data-employee-section-header]) h2 { margin: 0; }
+.employeeWorkspace.employeeFilePage :global([data-employee-section]) h3 { font-size: calc(14px * var(--app-text-scale, 1)); }
+.employeeWorkspace.employeeFilePage .sectionSwitcherLayout { gap: 16px; }
+@media(max-width:600px) {
+  .employeeWorkspace.employeeFilePage .sectionSwitcherContent > :global([data-employee-section]) { padding: 16px; }
+}
 
 .accessNote { composes: note from './ui/guidance-motion.module.css'; }
 

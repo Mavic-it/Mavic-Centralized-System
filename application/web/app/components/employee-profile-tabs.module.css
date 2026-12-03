@@ -2,11 +2,12 @@
   min-width: 0;
   padding: 5px;
   border: 1px solid var(--ws-border, var(--border));
-  border-radius: 16px;
-  background: var(--ws-surface-subtle, var(--surface-muted));
-  box-shadow: inset 0 1px 2px #0f172a03;
+  border-radius: 12px;
+  background: var(--ws-surface, var(--surface));
 }
 .rail {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   gap: 5px;
   overflow-x: auto;
@@ -23,8 +24,8 @@
   align-items: center;
   justify-content: center;
   gap: 9px;
-  min-height: 54px;
-  padding: 9px 13px;
+  min-height: 44px;
+  padding: 8px 12px;
   border: 1px solid transparent;
   border-radius: 11px;
   background: transparent;
@@ -38,18 +39,20 @@
 .icon {
   display: grid;
   place-items: center;
-  flex: 0 0 30px;
-  height: 30px;
+  flex: 0 0 26px;
+  height: 26px;
   border-radius: 9px;
   background: var(--surface-muted);
   transition: background 180ms ease, color 180ms ease, transform 180ms ease;
 }
 .text { white-space: nowrap; }
 .indicator {
-  width: 5px;
-  height: 5px;
-  flex: 0 0 5px;
-  border-radius: 50%;
+  position: absolute;
+  bottom: 2px;
+  left: 18px;
+  right: 18px;
+  height: 2px;
+  border-radius: 2px;
   background: currentColor;
   opacity: 0;
   transform: scale(0.5);
@@ -60,9 +63,8 @@
 .tab:active { transform: scale(0.98); }
 .tab[aria-selected="true"] {
   color: var(--primary-dark);
-  background: var(--ws-surface, var(--surface));
-  border-color: var(--border);
-  box-shadow: 0 2px 5px #0f172a09, 0 1px 2px #0f172a05;
+  background: var(--ws-brand-soft, var(--primary-soft));
+  border-color: transparent;
   font-weight: 600;
 }
 .tab[aria-selected="true"] .icon { background: var(--ws-brand-soft, #fff0f2); }
@@ -73,7 +75,7 @@
 @keyframes reveal { from { opacity: 0.4; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 640px) {
   .shell { border-radius: 13px; padding: 3px; }
-  .tab { min-height: 50px; padding: 8px 10px; gap: 7px; }
+  .tab { min-height: 44px; padding: 8px 10px; gap: 7px; }
   .icon { flex-basis: 28px; height: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -83,4 +85,4 @@
 }
 
 .loadingRail { display: flex; gap: 8px; overflow: hidden; }
-.loadingRail > * { flex: 1 0 145px; min-height: 54px; border-radius: 11px; }
+.loadingRail > * { flex: 1 0 145px; min-height: 44px; border-radius: 11px; }
