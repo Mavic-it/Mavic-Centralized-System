@@ -22,7 +22,6 @@ export type WorkspaceArea =
   | "hr"
   | "branches"
   | "companies"
-  | "system-modules"
   | "users"
   | "employees"
   | "employee-profile"
@@ -44,7 +43,6 @@ const accessByRole: Record<WorkspaceRole, readonly WorkspaceArea[]> = {
     "hr",
     "branches",
     "companies",
-    "system-modules",
     "users",
     "employees",
     "employee-profile",
@@ -114,7 +112,6 @@ export function workspaceAreaForPath(path: string): WorkspaceArea | undefined {
     return "branches";
   }
   if (pathname === "/companies" || pathname.startsWith("/companies/")) return "companies";
-  if (pathname === "/system/modules" || pathname.startsWith("/system/modules/")) return "system-modules";
   if (pathname === "/system/users" || pathname.startsWith("/system/users/")) {
     return "users";
   }
@@ -134,7 +131,7 @@ export function workspaceAreaForPath(path: string): WorkspaceArea | undefined {
 
 export function permissionKeyForArea(area: WorkspaceArea): string | undefined {
   const keys: Partial<Record<WorkspaceArea,string>> = {
-    inquiries:"crm.inquiries",overview:"workspace.overview",hr:"hr.dashboard",employees:"hr.employees","employee-profile":"hr.employee-profile",attendance:"hr.attendance","leave-management":"hr.leave","leave-settings":"hr.leave.settings",tasks:"work.tasks",incidents:"work.incidents",reservations:"operations.reservations",inventory:"inventory",users:"system.users",companies:"system.companies","system-modules":"system.modules","my-profile":"people.my-profile",portal:"people.my-portal","my-leave":"people.my-leave",
+    inquiries:"crm.inquiries",overview:"workspace.overview",hr:"hr.dashboard",employees:"hr.employees","employee-profile":"hr.employee-profile",attendance:"hr.attendance","leave-management":"hr.leave","leave-settings":"hr.leave.settings",tasks:"work.tasks",incidents:"work.incidents",reservations:"operations.reservations",inventory:"inventory",users:"system.users",companies:"system.companies","my-profile":"people.my-profile",portal:"people.my-portal","my-leave":"people.my-leave",
   };
   return keys[area];
 }

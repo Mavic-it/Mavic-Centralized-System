@@ -1916,7 +1916,7 @@ export class WorkService {
     if (!notifications.length) return;
     const ids = notifications.map((n) => n.id);
     await m.query(
-      `UPDATE notifications n SET message=t.reference_number || ' ? ' || t.category || ' ? ' || t.status || CASE WHEN t.case_status IS NOT NULL THEN ' / case: ' || t.case_status ELSE '' END || '. Open the private workspace for details.' FROM workplace_incidents t WHERE t.id=$1 AND n.id=ANY($2::text[])`,
+      `UPDATE notifications n SET message=t.category || ' · ' || t.status || CASE WHEN t.case_status IS NOT NULL THEN ' / case: ' || t.case_status ELSE '' END || '. Open the private workspace for details.' FROM workplace_incidents t WHERE t.id=$1 AND n.id=ANY($2::text[])`,
       [incident, ids],
     );
     await m.query(

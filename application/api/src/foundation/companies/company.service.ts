@@ -196,42 +196,6 @@ export class CompanyService {
     return { companyId,userId,allowed };
   }
 
-  async systemModules(search = '', category = 'ALL', status = 'ALL') {
-    return this.db.query<Array<{ key: string; label: string; category: string; description: string | null; scope: string; available: boolean; configurable: boolean; dependencies: Array<{ key: string; label: string }>; configuredCompanies: number; configuredBranches: number }>>(`
-      SELECT sm.key,sm.label,sm.category,sm.description,sm.scope,sm.available,sm.configurable,
-        COALESCE((SELECT jsonb_agg(jsonb_build_object('key',required.key,'label',required.label) ORDER BY required.label)
-          FROM system_module_dependencies d JOIN system_modules required ON required.key=d.required_key
-          WHERE d.module_key=sm.key),'[]'::jsonb) AS dependencies,
-        (SELECT COUNT(*)::int FROM company_modules cm WHERE cm.module_key=sm.key AND cm.state<>'DISABLED') AS "configuredCompanies",
-        (SELECT COUNT(*)::int FROM branch_modules bm WHERE bm.module_key=sm.key AND bm.state NOT IN ('INHERIT','DISABLED')) AS "configuredBranches"
-      FROM system_modules sm
-      WHERE ($1='' OR lower(sm.label) LIKE $2 OR lower(sm.key) LIKE $2)
-        AND ($3='ALL' OR sm.category=$3) AND ($4='ALL' OR sm.available=($4='AVAILABLE'))
-      ORDER BY sm.category,sm.label`, [search.toLowerCase(),`%${search.toLowerCase()}%`,category,status]);
-  }
-
-  async setSystemModuleAvailability(moduleKey: string, available: boolean, actorId: string) {
-    await this.db.transaction(async manager => {
-      const [module] = await manager.query<Array<{ available: boolean; configurable: boolean }>>(
-        'SELECT available,configurable FROM system_modules WHERE key=$1 FOR UPDATE', [moduleKey]);
-      if (!module) throw new NotFoundException('System module not found');
-      if (!module.configurable) throw new BadRequestException('Core platform modules cannot be changed here.');
-      if (!available && module.available) {
-        const [usage] = await manager.query<Array<{ count: number }>>(`SELECT COUNT(*)::int AS count FROM branches b
-          JOIN companies c ON c.id=b.company_id
-          LEFT JOIN company_modules cm ON cm.company_id=c.id AND cm.module_key=$1
-          LEFT JOIN branch_modules bm ON bm.branch_id=b.id AND bm.module_key=$1
-          WHERE b.status='ACTIVE' AND c.status='ACTIVE'
-            AND COALESCE(cm.state,CASE WHEN c.legacy_module_defaults THEN 'ENABLED' ELSE 'DISABLED' END)<>'DISABLED'
-            AND COALESCE(bm.state,'INHERIT')<>'DISABLED'`, [moduleKey]);
-        if (Number(usage?.count) > 0) throw new ConflictException('Disable this module in every active company and branch before changing platform availability.');
-      }
-      await manager.query('UPDATE system_modules SET available=$2,updated_at=now() WHERE key=$1', [moduleKey,available]);
-      await this.audit(manager, actorId, 'SYSTEM_MODULE_AVAILABILITY_UPDATED', moduleKey, { available });
-    });
-    return { moduleKey,available };
-  }
-
   async moduleImpact(companyId: string, moduleKey: string, branchId?: string) {
     await this.get(companyId);
     if (branchId) {

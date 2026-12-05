@@ -2559,10 +2559,83 @@
   color: var(--ws-danger);
 }
 .employeeWorkspace .backLink {
-  color: var(--ws-muted);
+  background: var(--ws-surface);
+  border: 1px solid var(--ws-border);
+  border-radius: 12px;
+  color: var(--ws-text);
   font-size: calc(13px * var(--app-text-scale, 1));
-  gap: 8px;
-  padding: 4px 0;
+  font-weight: 500;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 52px;
+  padding: 7px 14px 7px 7px;
+  text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease,
+    box-shadow 160ms ease, transform 160ms ease;
+}
+.backLinkIcon {
+  align-items: center;
+  background: var(--ws-subtle);
+  border: 1px solid var(--ws-border);
+  border-radius: 9px;
+  color: var(--ws-muted);
+  display: inline-flex;
+  flex: 0 0 34px;
+  height: 34px;
+  justify-content: center;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.backLinkIcon svg {
+  transition: transform 160ms ease;
+}
+.backLinkText {
+  display: grid;
+  gap: 2px;
+  line-height: 1.25;
+  min-width: 0;
+}
+.backLinkCaption {
+  color: var(--ws-muted);
+  font-size: calc(10px * var(--app-text-scale, 1));
+  font-weight: 400;
+}
+.employeeWorkspace .backLink:is(:hover, :focus-visible) {
+  border-color: var(--primary-dark);
+  color: var(--ws-text);
+  text-decoration: none;
+}
+.employeeWorkspace .backLink:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.backLink:is(:hover, :focus-visible) .backLinkIcon {
+  background: var(--ws-brand-soft);
+  color: var(--primary-dark);
+}
+@media (hover: hover) and (pointer: fine) {
+  .employeeWorkspace .backLink:hover {
+    box-shadow: 0 4px 12px rgb(0 0 0 / 6%);
+    transform: translateY(-1px);
+  }
+  .backLink:hover .backLinkIcon svg {
+    transform: translateX(-3px);
+  }
+}
+.employeeWorkspace .backLink:active {
+  background: var(--ws-subtle);
+  box-shadow: none;
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .employeeWorkspace .backLink,
+  .backLinkIcon,
+  .backLinkIcon svg {
+    transition: none;
+  }
+  .employeeWorkspace .backLink:hover,
+  .backLink:hover .backLinkIcon svg {
+    transform: none;
+  }
 }
 .employeeWorkspace .profileHero {
   background: var(--ws-surface);
@@ -3112,6 +3185,13 @@
 @media(max-width:640px) { .leaveManagementWorkspace .leaveFilters { grid-template-columns:minmax(0,1fr); } }
 
 /* Employee 201 file: scoped identity and compact section navigation. */
+.employeeWorkspace.employeeFilePage:not(.portalPage) {
+  gap: 16px;
+}
+.employeeWorkspace.employeeFilePage:not(.portalPage) .pageHeader {
+  align-items: center;
+  gap: 12px;
+}
 .employeeWorkspace.employeeFilePage .backLink { justify-self:start; font-size:calc(12px * var(--app-text-scale, 1)); }
 .employeeWorkspace.employeeFilePage .profileHero { border:1px solid var(--ws-border); background:var(--ws-surface); border-radius:12px; padding:20px; gap:20px; flex-wrap:wrap; box-shadow:none; }
 .employeeWorkspace.employeeFilePage .profileIdentity { flex:1 1 250px; min-width:0; }

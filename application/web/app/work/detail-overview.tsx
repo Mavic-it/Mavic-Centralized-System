@@ -34,8 +34,8 @@ export function DetailOverview({
     </section>
   );
   return (
-    <div className={css.overview}>
-      {kind === "tasks" && brief}
+    <div className={`${css.overview} ${kind === "incidents" ? css.incidentDetailSummary : ""}`}>
+      {brief}
       <div className={`${css.statusPanel} ${css.recordDetailCard}`}>
         <div>
           <span className={css.sectionLabel}>Current status</span>
@@ -64,7 +64,6 @@ export function DetailOverview({
           </p>
         )}
       </div>
-      {kind === "incidents" && brief}
       {kind === "tasks" && (
         <section className={`${css.progressPanel} ${css.recordDetailCard}`}>
           <div>
@@ -108,7 +107,7 @@ export function DetailOverview({
               </dd>
             </div>
             <div>
-              <dt>Who this report concerns</dt>
+              <dt>Report scope</dt>
               <dd>
                 {d.reportScope === "GENERAL" ? "General workplace" : "Branch"}
               </dd>

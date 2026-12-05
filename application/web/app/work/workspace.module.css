@@ -2669,3 +2669,21 @@
 .notice { composes: note from '../components/ui/guidance-motion.module.css'; }
 
 .taskAutomationNotice { composes: note from '../components/ui/guidance-motion.module.css'; }
+.incidentDetailSummary {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 16px;
+  gap: 16px;
+}
+.incidentDetailSummary > :is(section, div, dl) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+}
+.incidentDetailSummary > :not(:first-child) {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}

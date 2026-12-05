@@ -156,6 +156,20 @@ function mappedProfile(row: ProfileRow) {
 }
 
 export class UserProfileService {
+  async getOwnIdentity(userId: string) {
+    const rows = await this.dataSource.query<Array<{
+      name: string; employeeId: string | null; profilePictureUpdatedAt: Date | string | null;
+    }>>(`SELECT COALESCE(NULLIF(e.name,''),NULLIF(p.display_name,''),u.name) AS name,
+      u.employee_id AS "employeeId",
+      CASE WHEN u.employee_id IS NOT NULL THEN picture.updated_at
+        ELSE p.profile_picture_updated_at END AS "profilePictureUpdatedAt"
+      FROM users u LEFT JOIN employees e ON e.id=u.employee_id
+      LEFT JOIN employee_profile_pictures picture ON picture.employee_id=u.employee_id
+      LEFT JOIN user_profiles p ON p.user_id=u.id
+      WHERE u.id=$1 AND u.status='ACTIVE' LIMIT 1`, [userId]);
+    if (!rows[0]) throw new NotFoundException('User account not found.');
+    return { ...rows[0], profilePictureUpdatedAt: dateTime(rows[0].profilePictureUpdatedAt) };
+  }
   constructor(private readonly dataSource: DataSource) {}
 
   async getOwnProfile(userId: string): Promise<OwnProfileResponse> {

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import type { WorkspaceRole } from "../data/people";
 import { api } from "./api";
-import { Empty, ErrorState } from "./ui";
+import { ErrorState } from "./ui";
 import type { Context, PersonalOverview } from "./types";
 import css from "./leave.module.css";
 
@@ -238,11 +238,13 @@ export function PersonalLeave({
               </article>
             ))}
             {!data.balances.length && !data.unpaid.length && (
-              <Empty>
-                No eligible leave types or leave activity for this year. HR must
-                configure your policies and eligibility before you can request
-                leave.
-              </Empty>
+              <div className={css.leaveSetupNotice} role="status">
+                <CalendarDays size={22} aria-hidden="true" />
+                <div>
+                  <strong>No leave balances or activity for {year}</strong>
+                  <p>If you expect leave credits, ask HR to review your leave policy and eligibility.</p>
+                </div>
+              </div>
             )}
           </div>
         )

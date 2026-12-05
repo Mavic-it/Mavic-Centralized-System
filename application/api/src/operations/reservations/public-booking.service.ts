@@ -56,7 +56,7 @@ export class PublicBookingService {
   }
   spaces(q: PublicSpaceQuery) {
     return this.db.query(`SELECT r.id,r.branch_id AS "branchId",b.name AS "branchName",r.name,r.type,r.capacity,r.description,r.amenities,r.image_data AS "imageData",
-      r.min_minutes AS "minMinutes",r.max_minutes AS "maxMinutes",r.buffer_minutes AS "bufferMinutes"
+      r.min_minutes AS "minMinutes",r.max_minutes AS "maxMinutes",0 AS "bufferMinutes"
       FROM rooms r JOIN branches b ON b.id=r.branch_id WHERE ${eligible} AND b.id=$1 AND ($2::varchar IS NULL OR r.type=$2) ORDER BY r.name`, [q.branchId, q.type ?? null]);
   }
   private async context(m: EntityManager, branchId: string, roomId: string, lock = false) {
@@ -88,14 +88,14 @@ export class PublicBookingService {
     if (!Number.isFinite(+day) || new Date(+day + 8 * 3600000).toISOString().slice(0, 10) !== q.date)
       throw new BadRequestException('Choose a valid calendar date.');
     if (q.guestCount > Number(room.capacity)) throw new BadRequestException('Guest count exceeds capacity.');
-    const from = new Date(+day - Number(room.buffer_minutes) * 60000);
-    const to = new Date(+day + 86400000 + Number(room.buffer_minutes) * 60000);
+    const from = day;
+    const to = new Date(+day + 86400000);
     const bookings = await this.db.query<Occupancy[]>(`SELECT start_date_time AS start,end_date_time AS end,
       COALESCE(guest_count,$4)::int AS guests FROM reservations WHERE room_id=$1 AND status IN ('PENDING','CONFIRMED','CHECKED_IN') AND NOT (status='PENDING' AND manual_payment_required AND payment_hold_until<=now())
       AND start_date_time<$3 AND end_date_time>$2`, [q.roomId, from, to, room.capacity]);
     const blocks = await this.db.query<Array<{ start: Date; end: Date }>>(`SELECT start_at AS start,end_at AS end FROM reservation_space_blocks
       WHERE room_id=$1 AND start_at<$3 AND end_at>$2`, [q.roomId, from, to]);
-    const schedule: BookingSchedule = { type: String(room.type), capacity: Number(room.capacity), buffer: Number(room.buffer_minutes), bookings, blocks };
+    const schedule: BookingSchedule = { type: String(room.type), capacity: Number(room.capacity), buffer: 0, bookings, blocks };
     const slots: Array<{ startAt: string; endTimes: string[] }> = [];
     const instant = (minutes: number) => `${q.date}T${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:00+08:00`;
     for (let start = 0; start < 1440; start += 30) {

@@ -1579,3 +1579,35 @@
 .notice { composes: note from '../components/ui/guidance-motion.module.css'; }
 
 .detailNote { composes: note from '../components/ui/guidance-motion.module.css'; }
+.spaceForm.spaceForm .spaceOptions,
+.spaceForm.spaceForm .spacePhoto {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.spaceForm.spaceForm .spaceOptions .checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+}
+.spaceOptions .checkbox input {
+  flex: 0 0 18px;
+  margin: 2px 0 0;
+}
+.spacePhotoInput {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.spacePhotoInput p {
+  margin: 0;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  color: var(--text-secondary);
+}
+.timeHint, .timeError { font-size: calc(11px * var(--app-text-scale, 1)); line-height: 1.5; }
+.timeHint { color: var(--text-secondary); }
+.timeError { color: var(--status-danger); }
+.form input[aria-invalid="true"] { border-color: var(--status-danger); }

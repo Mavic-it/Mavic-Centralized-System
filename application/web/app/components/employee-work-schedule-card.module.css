@@ -72,20 +72,30 @@
   border-top: 1px solid var(--border);
 }
 .viewSwitch {
+  align-items: stretch;
+  box-sizing: border-box;
   display: inline-flex;
+  flex-shrink: 0;
   border: 1px solid var(--border);
   background: var(--surface-subtle);
-  border-radius: 10px;
+  border-radius: 8px;
+  min-height: var(--schedule-control-height);
   padding: 3px;
 }
 .viewSwitch button {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
   border: 0;
   background: transparent;
-  border-radius: 7px;
-  padding: 9px 12px;
+  border-radius: 5px;
+  min-height: calc(var(--schedule-control-height) - 8px);
+  padding: 0 12px;
   color: var(--text-secondary);
   font: inherit;
   font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.4;
+  white-space: nowrap;
   cursor: pointer;
 }
 .viewSwitch button[aria-pressed="true"] {
@@ -272,9 +282,6 @@
   .dayCards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .weekControls {
-    flex-wrap: wrap;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .dayCard {
@@ -306,9 +313,9 @@
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
   justify-content: space-between;
-  margin-bottom: 9px;
+  margin-bottom: 12px;
 }
 
 .weekTitle {
@@ -328,31 +335,49 @@
 }
 
 .weekControls {
-  align-items: end;
+  --schedule-control-height: 42px;
+  align-items: center;
   display: flex;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.weekControls .textButton {
+  border-radius: 8px;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  height: var(--schedule-control-height);
+  min-height: var(--schedule-control-height);
+  white-space: nowrap;
 }
 
 .weekControls label {
+  align-items: center;
   color: var(--text-secondary);
-  display: grid;
+  display: flex;
   font-size: calc(12px * var(--app-text-scale, 1));
-  gap: 5px;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .weekControls input {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: 8px;
+  box-sizing: border-box;
   color: var(--text-primary);
   font: inherit;
   font-size: calc(12px * var(--app-text-scale, 1));
-  min-height: 40px;
-  padding: 4px 6px;
+  height: var(--schedule-control-height);
+  min-height: var(--schedule-control-height);
+  min-width: 0;
+  padding: 8px 10px;
 }
 
 .weekNavigation {
   display: flex;
+  flex-shrink: 0;
   gap: 4px;
 }
 
@@ -360,14 +385,14 @@
   align-items: center;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: 8px;
   color: var(--text-secondary);
   cursor: pointer;
   display: inline-flex;
-  height: 40px;
+  height: var(--schedule-control-height);
   justify-content: center;
   padding: 0;
-  width: 40px;
+  width: var(--schedule-control-height);
 }
 
 .weekNavigation button:hover {
@@ -524,21 +549,15 @@
     padding: 14px;
   }
   .weekControls {
+    --schedule-control-height: 44px;
     width: 100%;
     min-width: 0;
   }
   .weekControls label {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 200px;
   }
   .weekControls input {
-    box-sizing: border-box;
+    flex: 1;
     width: 100%;
-    min-width: 0;
-    min-height: 44px;
-  }
-  .weekNavigation button {
-    width: 44px;
-    height: 44px;
   }
 }

@@ -259,6 +259,23 @@ function SectionTitle({ title, aside }: { title: string; aside?: ReactNode }) {
   );
 }
 
+function EmployeeProfileBackLink() {
+  const role = useWorkspaceRole();
+  const canManageEmployees =
+    role === "SUPER_ADMIN" || role === "HR_ADMIN" || role === "BRANCH_MANAGER";
+  return (
+    <Link className={styles.backLink} href={canManageEmployees ? "/employees" : "/me"}>
+      <span className={styles.backLinkIcon} aria-hidden="true">
+        <ArrowLeft size={17} />
+      </span>
+      <span className={styles.backLinkText}>
+        <span className={styles.backLinkCaption}>Back to</span>
+        <span>{canManageEmployees ? "Employee directory" : "My portal"}</span>
+      </span>
+    </Link>
+  );
+}
+
 export default function PeopleWorkspace({
   mode,
   employeeId,
@@ -313,6 +330,7 @@ export default function PeopleWorkspace({
           <PageHeading>{copy.title}</PageHeading>
           <p className={styles.description}>{copy.description}</p>
         </div>
+        {mode === "employee-profile" && <EmployeeProfileBackLink />}
       </PageHeader>
 
       {!liveDataMode && (
@@ -1322,13 +1340,6 @@ function EmployeeProfileContent({
 
   return (
     <>
-      <Link
-        className={styles.backLink}
-        href={canManageEmployees ? "/employees" : "/me"}
-      >
-        <ArrowLeft aria-hidden="true" size={15} />
-        {canManageEmployees ? "Employee directory" : "My portal"}
-      </Link>
       <section className={styles.profileHero}>
         <div className={styles.profilePictureControl}>
           <button

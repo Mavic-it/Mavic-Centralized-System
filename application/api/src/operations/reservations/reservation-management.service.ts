@@ -122,7 +122,7 @@ export class ReservationManagementService {
     return this.db.query(
       `SELECT r.id,r.branch_id AS "branchId",b.name AS "branchName",r.name,r.type,r.floor,
       r.capacity,r.description,r.amenities,r.status,r.image_data AS "imageData",r.hourly_rate::float AS "hourlyRate",
-      r.buffer_minutes AS "bufferMinutes",r.is_active AS "isActive",r.public_bookable AS "publicBookable"
+      0 AS "bufferMinutes",r.is_active AS "isActive",r.public_bookable AS "publicBookable"
       FROM rooms r JOIN branches b ON b.id=r.branch_id
       WHERE ($1::varchar[] IS NULL OR r.branch_id=ANY($1)) ORDER BY b.name,r.name`,
       [ids ?? null],
@@ -170,7 +170,7 @@ export class ReservationManagementService {
           d.type,
           d.description?.trim() ?? null,
           d.hourlyRate ?? 0,
-          d.bufferMinutes ?? 0,
+          0,
           d.isActive ?? true,
         ],
       );

@@ -34,6 +34,7 @@ import {
 import { WorkspaceRoleProvider } from "./workspace-role-context";
 import { IconActionButton } from "./icon-action-button";
 import { WorkspaceNotifications } from "./workspace-notifications";
+import { AccountMenu } from "./account-menu";
 import { FullscreenButton } from "./fullscreen-button";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarNavGroup } from "./sidebar-nav-group";
@@ -126,7 +127,6 @@ const navigationGroups: {
       },
       { label: "Branches", icon: MapPinned, href: "/branches" },
       { label: "Companies", icon: MapPinned, href: "/companies", roles: ["SUPER_ADMIN"] },
-      { label: "System modules", icon: Settings, href: "/system/modules", roles: ["SUPER_ADMIN"] },
       { label: "Appearance", icon: Settings, href: "/system/appearance" },
     ],
   },
@@ -146,7 +146,6 @@ export default function AppShell({ role, children }: AppShellProps) {
     [],
   );
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const logoutButtonRef = useRef<HTMLButtonElement>(null);
   const logoutCancelButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const sidebarWidthRef = useRef(DEFAULT_SIDEBAR_WIDTH);
@@ -466,7 +465,6 @@ export default function AppShell({ role, children }: AppShellProps) {
                             icon: MapPinned,
                             href: "/branches",
                           },
-                          ...(role === "SUPER_ADMIN" ? [{ label: "System modules", icon: Settings, href: "/system/modules" }] : []),
                         ].filter((entry) => {
                           const area = workspaceAreaForPath(entry.href);
                           const key = area
@@ -479,7 +477,7 @@ export default function AppShell({ role, children }: AppShellProps) {
                         onNavigate={() => setIsMobileNavOpen(false)}
                       />
                     );
-                  if (item.href === "/companies" || item.href === "/system/modules") return null;
+                  if (item.href === "/companies") return null;
                   if (item.href === "/inquiries")
                     return (
                       <SidebarNavGroup
@@ -768,23 +766,7 @@ export default function AppShell({ role, children }: AppShellProps) {
             <WorkspaceNotifications
               canReviewResets={role === "SUPER_ADMIN" || role === "IT_ADMIN"}
             />
-            <IconActionButton
-              className="sign-out-button"
-              aria-haspopup="dialog"
-              aria-expanded={isLogoutDialogOpen}
-              aria-controls={
-                isLogoutDialogOpen ? "logout-confirmation-dialog" : undefined
-              }
-              aria-busy={isLoggingOut}
-              disabled={isLoggingOut}
-              showLabel
-              icon={LogOut}
-              label="Sign out"
-              onClick={() => {
-                setIsLogoutDialogOpen(true);
-              }}
-              ref={logoutButtonRef}
-            />
+            <AccountMenu role={role} disabled={isLoggingOut} onSignOut={() => setIsLogoutDialogOpen(true)} />
           </div>
         </header>
 

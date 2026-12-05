@@ -55,6 +55,102 @@ export function IncidentWorkspace({
     <div className={css.incidentWorkspace}>
       <DetailOverview kind="incidents" detail={detail} />
 
+      <details
+        open
+        className={`${css.incidentActivity} ${css.recordDetailCard}`}
+        aria-labelledby="incident-history-title"
+      >
+        <summary className={css.incidentHistorySummary} id="incident-history-title">
+          View report history ({detail.events.length})
+        </summary>
+        <div className={css.incidentSectionHeading}>
+          <MessageSquare size={18} aria-hidden="true" />
+          <div>
+            <p>Read earlier updates and their attachments. Each update shows who can read it.</p>
+          </div>
+        </div>
+        <ol className={css.timeline}>
+          {detail.events.map((event) => (
+            <li key={event.id}>
+              <span className={css.timelineDot}>
+                <MessageSquare size={13} aria-hidden="true" />
+              </span>
+              <div className={css.activityHeading}>
+                <strong>{label(event.action)}</strong>
+                <span className={css.audienceBadge}>
+                  <LockKeyhole size={12} aria-hidden="true" />
+                  {event.audience === "INTERNAL"
+                    ? "Case reviewers only"
+                    : event.audience === "REPORTER"
+                      ? "Reviewers and reporter"
+                      : event.audience === "SUBJECT"
+                        ? "Reviewers and concerned employee"
+                        : "Record participants"}
+                </span>
+              </div>
+              <small>
+                {event.actor && `${event.actor} · `}
+                {new Date(event.createdAt).toLocaleString()}
+              </small>
+              <p className={css.prose}>{event.message}</p>
+              {event.details?.findings && (
+                <dl className={css.recordMetadata}>
+                  <div>
+                    <dt>Findings</dt>
+                    <dd className={css.prose}>{event.details.findings}</dd>
+                  </div>
+                  <div>
+                    <dt>Outcome</dt>
+                    <dd>
+                      {event.details.outcome === "CONFIRMED"
+                        ? "Violation confirmed"
+                        : "No violation established"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Disciplinary action</dt>
+                    <dd>{label(event.details.disciplinaryAction ?? "NONE")}</dd>
+                  </div>
+                  {event.details.actionDetails && (
+                    <div>
+                      <dt>Action details</dt>
+                      <dd className={css.prose}>
+                        {event.details.actionDetails}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+              {detail.attachments
+                .filter((attachment) => attachment.eventId === event.id)
+                .map((file) => (
+                  <RecordFile
+                    key={file.id}
+                    kind="incidents"
+                    recordId={detail.id}
+                    file={file}
+                  />
+                ))}
+            </li>
+          ))}
+        </ol>
+        {!detail.events.length && (
+          <p className={css.empty}>No authorized updates are available.</p>
+        )}
+        {!!unlinkedFiles.length && (
+          <div className={css.fileList}>
+            {unlinkedFiles.map((file) => (
+              <RecordFile
+                key={file.id}
+                kind="incidents"
+                recordId={detail.id}
+                file={file}
+              />
+            ))}
+          </div>
+        )}
+      </details>
+
       {!!available.length && (
         <FormLayout
           id="incident-update-composer"
@@ -68,7 +164,7 @@ export function IncidentWorkspace({
               <div>
                 <h3>Next step</h3>
                 <p>
-                  Choose what you want to do, then add a message if needed.
+                  Respond to the report after reading the details and history above.
                 </p>
               </div>
             </div>
@@ -225,100 +321,7 @@ export function IncidentWorkspace({
         </FormLayout>
       )}
 
-      <details
-        className={`${css.incidentActivity} ${css.recordDetailCard}`}
-        aria-labelledby="incident-history-title"
-      >
-        <summary className={css.incidentHistorySummary} id="incident-history-title">
-          View report history ({detail.events.length})
-        </summary>
-        <div className={css.incidentSectionHeading}>
-          <MessageSquare size={18} aria-hidden="true" />
-          <div>
-            <p>Read earlier updates and their attachments. Each update shows who can read it.</p>
-          </div>
-        </div>
-        <ol className={css.timeline}>
-          {detail.events.map((event) => (
-            <li key={event.id}>
-              <span className={css.timelineDot}>
-                <MessageSquare size={13} aria-hidden="true" />
-              </span>
-              <div className={css.activityHeading}>
-                <strong>{label(event.action)}</strong>
-                <span className={css.audienceBadge}>
-                  <LockKeyhole size={12} aria-hidden="true" />
-                  {event.audience === "INTERNAL"
-                    ? "Case reviewers only"
-                    : event.audience === "REPORTER"
-                      ? "Reviewers and reporter"
-                      : event.audience === "SUBJECT"
-                        ? "Reviewers and concerned employee"
-                        : "Record participants"}
-                </span>
-              </div>
-              <small>
-                {event.actor && `${event.actor} · `}
-                {new Date(event.createdAt).toLocaleString()}
-              </small>
-              <p className={css.prose}>{event.message}</p>
-              {event.details?.findings && (
-                <dl className={css.recordMetadata}>
-                  <div>
-                    <dt>Findings</dt>
-                    <dd className={css.prose}>{event.details.findings}</dd>
-                  </div>
-                  <div>
-                    <dt>Outcome</dt>
-                    <dd>
-                      {event.details.outcome === "CONFIRMED"
-                        ? "Violation confirmed"
-                        : "No violation established"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Disciplinary action</dt>
-                    <dd>{label(event.details.disciplinaryAction ?? "NONE")}</dd>
-                  </div>
-                  {event.details.actionDetails && (
-                    <div>
-                      <dt>Action details</dt>
-                      <dd className={css.prose}>
-                        {event.details.actionDetails}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              )}
-              {detail.attachments
-                .filter((attachment) => attachment.eventId === event.id)
-                .map((file) => (
-                  <RecordFile
-                    key={file.id}
-                    kind="incidents"
-                    recordId={detail.id}
-                    file={file}
-                  />
-                ))}
-            </li>
-          ))}
-        </ol>
-        {!detail.events.length && (
-          <p className={css.empty}>No authorized updates are available.</p>
-        )}
-        {!!unlinkedFiles.length && (
-          <div className={css.fileList}>
-            {unlinkedFiles.map((file) => (
-              <RecordFile
-                key={file.id}
-                kind="incidents"
-                recordId={detail.id}
-                file={file}
-              />
-            ))}
-          </div>
-        )}
-      </details>
+
     </div>
   );
 }

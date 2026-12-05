@@ -1509,3 +1509,20 @@
 .notice { composes: note from '../components/ui/guidance-motion.module.css'; }
 
 .adminNotice { composes: note from '../components/ui/guidance-motion.module.css'; }
+.leaveSetupNotice {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.leaveSetupNotice > svg { flex-shrink: 0; color: var(--muted); margin-top: 2px; }
+.leaveSetupNotice strong { font-size: calc(14px * var(--app-text-scale, 1)); font-weight: 500; }
+.leaveSetupNotice p { margin: 4px 0 0; color: var(--muted); font-size: calc(12px * var(--app-text-scale, 1)); }
+.requestEmpty { display: grid; justify-items: center; gap: 8px; padding: 22px 20px 26px; border-top: 1px solid var(--line); text-align: center; }
+.requestEmpty > svg { color: var(--muted); }
+.requestEmpty strong { font-size: calc(14px * var(--app-text-scale, 1)); font-weight: 500; }
+.requestEmpty p { margin: 0; max-width: 440px; color: var(--muted); font-size: calc(12px * var(--app-text-scale, 1)); }
