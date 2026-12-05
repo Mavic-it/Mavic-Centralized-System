@@ -24,6 +24,7 @@ import { Balances } from "./balances";
 import { Settings } from "./settings";
 import { Reports } from "./reports";
 import { TableTools } from "./table-tools";
+import { CalendarDays } from "lucide-react";
 import type { Context, LeaveType, Page, Section } from "./types";
 import css from "./leave.module.css";
 const titles: Record<Section, [string, string]> = {
@@ -96,7 +97,10 @@ export function Workspace({ section }: { section: Section }) {
         </div>
         {section === "mine" && c?.ownEmployee && (
           <div className={css.headerActions}>
-            <Button onClick={() => setRequesting(true)}>Request Leave</Button>
+            <Button onClick={() => setRequesting(true)}
+              disabled={types.isPending || types.isError || !types.data?.length}
+              title={!types.isPending && !types.isError && !types.data?.length ? "HR must configure an eligible leave type before you can request leave." : undefined}
+            >Request Leave</Button>
             <label className={css.yearSelect}>
               Credit year
               <select
@@ -233,6 +237,15 @@ function Requests({
         return a.employeeName.localeCompare(b.employeeName);
       return b.submittedAt.localeCompare(a.submittedAt);
     });
+  const hasFilters = Boolean(tableSearch.trim()) || Object.entries(filters).some(
+    ([key, value]) => Boolean(value) && !(own && ["year", "branchId", "employeeId"].includes(key)),
+  );
+  const emptyHistory = own && !q.isPending && !q.isError && q.data?.total === 0 && !hasFilters;
+  function clearFilters() {
+    setFilters(Object.fromEntries(Object.keys(filters).map(key => [key, ""])));
+    setTableSearch("");
+    setPage(1);
+  }
   return (
     <section className={css.panel}>
       <div className={css.toolbar}>
@@ -240,11 +253,11 @@ function Requests({
           <h2>{own ? "Request history" : "Request queue"}</h2>
           <p className={css.muted}>
             {own
-              ? "Select a request to view its timeline or cancel when permitted."
+              ? emptyHistory ? `Your leave requests for ${year ?? "the selected year"}.` : "Select a request to view its timeline or cancel when permitted."
               : "Open a request to review the dates, reason and next action."}
           </p>
         </div>
-        {own && (
+        {own && !emptyHistory && (
           <label>
             Status{" "}
             <select
@@ -277,7 +290,7 @@ function Requests({
           }}
         />
       )}
-      {!q.isPending && !q.isError && (
+      {!q.isPending && !q.isError && !emptyHistory && (
         <TableTools
           search={tableSearch}
           onSearch={setTableSearch}
@@ -301,7 +314,12 @@ function Requests({
       ) : (
         <>
           {!visible.length ? (
-            <Empty>
+            own ? <div className={css.requestEmpty} role="status">
+              <CalendarDays size={24} aria-hidden="true" />
+              <strong>{emptyHistory ? "No leave requests yet" : "No matching leave requests"}</strong>
+              <p>{emptyHistory ? "Your submitted requests and their decisions will appear here." : "Try a different search or clear the filters to see your requests."}</p>
+              {hasFilters && <Button type="button" variant="outline" onClick={clearFilters}>Clear filters</Button>}
+            </div> : <Empty>
               {tableSearch
                 ? "No requests match your search on this page."
                 : "No leave requests match these filters."}
@@ -380,7 +398,7 @@ function Requests({
               </table>
             </div>
           )}
-          <Pagination page={page} total={q.data.total} onChange={setPage} />
+          {(!own || q.data.total > 0) && <Pagination page={page} total={q.data.total} onChange={setPage} />}
         </>
       )}
     </section>

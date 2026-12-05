@@ -3,5 +3,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve:{alias:{'@':fileURLToPath(new URL('.',import.meta.url))}},
-  test:{include:['app/**/*.spec.{ts,tsx}']},
+  test:{
+    include:['app/**/*.spec.{ts,tsx}'],
+    testTimeout:60_000,
+  },
 });

@@ -26,6 +26,7 @@ import { handleApiUnauthorized } from "../../lib/handle-api-unauthorized";
 import { notifyError, notifySuccess } from "../../lib/notifications";
 import { useSearchParams } from "next/navigation";
 import { replaceWorkspaceSearchParams } from "../../lib/replace-workspace-search-params";
+import { commonInventoryCategories, customInventoryCategory, inventoryCategoryChoice } from "./inventory-category-options";
 import styles from "./inventory.module.css";
 
 type Branch = { id: string; name: string };
@@ -637,11 +638,13 @@ export default function InventoryWorkspace() {
               <button className={`${styles.iconButton} ${styles.categoryDeleteButton}`} type="button" onClick={() => { setError(""); setDialog({ type: "categoryDelete", category }); }} disabled={saving || category.itemCount > 0} aria-label={`Delete ${category.name} category`} title={category.itemCount > 0 ? "Reassign all items before deleting this category" : "Delete category"}><Trash2 size={15} /></button>
             </div>
           </div>)}</div> : <Empty title="No categories yet" detail="Add a category to organize the shared item catalog." />}
-        </> : <FormLayout onSubmit={saveCategory} className={styles.form}>
-          <label className={styles.formField}><FieldLabel required>Category name</FieldLabel><input name="name" defaultValue={dialog.category?.name ?? ""} required maxLength={120} placeholder="e.g. Office supplies" /></label>
-          <label className={styles.formField}><FieldLabel>Description</FieldLabel><textarea name="description" defaultValue={dialog.category?.description ?? ""} rows={3} maxLength={2000} placeholder="Describe which items belong in this category" /></label>
-          <DialogActions busy={saving} onCancel={() => { setError(""); setDialog({ type: "category", mode: "list" }); }} submit={dialog.mode === "edit" ? "Save changes" : "Add category"} />
-        </FormLayout>}
+        </> : <CategoryForm
+          category={dialog.category}
+          editing={dialog.mode === "edit"}
+          busy={saving}
+          onSubmit={saveCategory}
+          onCancel={() => { setError(""); setDialog({ type: "category", mode: "list" }); }}
+        />}
       </div></Modal>}
       {dialog?.type === "categoryDelete" && <Modal onClose={() => !saving && setDialog({ type: "category", mode: "list" })} busy={saving} aria-labelledby="delete-category-title"><div data-drawer-frame="" className={styles.dialog}>
         <div data-drawer-header="" className={styles.dialogHeader}><div><span className={styles.eyebrow}>CATALOG SETTINGS</span><h2 id="delete-category-title">Delete category?</h2><p>This cannot be undone.</p></div><button className={styles.closeButton} type="button" onClick={() => setDialog({ type: "category", mode: "list" })} disabled={saving} aria-label="Close">×</button></div>
@@ -683,6 +686,55 @@ function MovementList({ movements }: { movements: Movement[] }) {
       <span className={receipt ? styles.positiveQuantity : styles.negativeQuantity}>{receipt ? "+" : "−"}{quantity(movement.quantity)}<small>{formatLabel(movement.movementType)}</small></span>
     </div>;
   })}</div>;
+}
+
+function CategoryForm({ category, editing, busy, onSubmit, onCancel }: {
+  category?: Category;
+  editing: boolean;
+  busy: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onCancel: () => void;
+}) {
+  const initialChoice = inventoryCategoryChoice(category?.name);
+  const [choice, setChoice] = useState(editing ? initialChoice : "General");
+  const [customName, setCustomName] = useState(
+    editing && initialChoice === customInventoryCategory ? category?.name ?? "" : "",
+  );
+  const isCustom = choice === customInventoryCategory;
+
+  return <FormLayout onSubmit={onSubmit} className={styles.form}>
+    <label className={styles.formField}>
+      <FieldLabel required>Category name</FieldLabel>
+      <select
+        name={isCustom ? undefined : "name"}
+        value={choice}
+        onChange={event => setChoice(event.target.value)}
+        required
+        disabled={busy}
+      >
+        {commonInventoryCategories.map(name => <option key={name} value={name}>{name}</option>)}
+        <option value={customInventoryCategory}>Custom category</option>
+      </select>
+    </label>
+    {isCustom && (
+      <label className={styles.formField}>
+        <FieldLabel required>Custom category name</FieldLabel>
+        <input
+          name="name"
+          value={customName}
+          onChange={event => setCustomName(event.target.value)}
+          required
+          maxLength={120}
+          placeholder="e.g. Office supplies"
+        />
+      </label>
+    )}
+    <label className={styles.formField}>
+      <FieldLabel>Description</FieldLabel>
+      <textarea name="description" defaultValue={category?.description ?? ""} rows={3} maxLength={2000} placeholder="Describe which items belong in this category" disabled={busy} />
+    </label>
+    <DialogActions busy={busy} onCancel={onCancel} submit={editing ? "Save changes" : "Add category"} />
+  </FormLayout>;
 }
 
 function ItemDialog({ title, busy, onClose, onSubmit, categories, branches, initial, create = false, canViewValue }: {

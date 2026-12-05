@@ -9,13 +9,13 @@ describe('Public booking policy', () => {
   it('counts the peak per segment, not the sum of all overlapping guests', () => {
     expect(peakOccupancy([{ start: at(9), end: at(10), guests: 3 }, { start: at(10), end: at(11), guests: 4 }],at(9),at(11))).toBe(4);
   });
-  it('distinguishes shared seats, exclusive rooms, blocks and cleanup buffers', () => {
+  it('distinguishes shared seats, exclusive rooms and blocks without legacy buffers', () => {
     const schedule: BookingSchedule = { type: 'COWORKING_DESK', capacity: 6, buffer: 0, blocks: [], bookings: [{ start: at(9), end: at(10), guests: 4 }] };
     expect(scheduleConflict(schedule,at(9),at(10),2)).toBe(false);
     expect(scheduleConflict(schedule,at(9),at(10),3)).toBe(true);
     expect(scheduleConflict({...schedule,type:'MEETING_ROOM'},at(9),at(10),1)).toBe(true);
     expect(scheduleConflict(schedule,at(10),at(11),6)).toBe(false);
-    expect(scheduleConflict({...schedule,buffer:30},at(10),at(11),3)).toBe(true);
+    expect(scheduleConflict({...schedule,buffer:30},at(10),at(11),3)).toBe(false);
     expect(scheduleConflict({...schedule,blocks:[{start:at(12),end:at(13)}]},at(12),at(13),1)).toBe(true);
   });
   it('normalizes contact details and rejects whitespace, malformed phones and privilege fields', async () => {

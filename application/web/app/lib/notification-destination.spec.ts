@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { notificationDestination } from "./notification-destination";
+import { notificationDestination, notificationMessage } from "./notification-destination";
 
 describe("Notification destinations", () => {
+  it("hides legacy incident references while preserving the update and other notifications", () => {
+    const message = "INC-537CCB2B-42EE-464F-A834-37C5552FB067 ? PROPERTY ? SUBMITTED. Open the private workspace for details.";
+    expect(notificationMessage({ title: "Private incident / case update", message, href: "/incidents?record=example" })).toBe("PROPERTY ? SUBMITTED. Open the private workspace for details.");
+    expect(notificationMessage({ title: "Task update", message, href: "/tasks?record=example" })).toBe(message);
+    expect(notificationMessage({ title: "Private incident / case update", message: "PROPERTY · SUBMITTED" })).toBe("PROPERTY · SUBMITTED");
+  });
   it("preserves specific record links", () => {
     expect(notificationDestination({ title: "Password reset requested", message: "Review request", href: "/system/password-reset-requests?requestId=reset-1" }, true)).toBe("/system/password-reset-requests?requestId=reset-1");
     expect(notificationDestination({ title: "Leave request updated", message: "Updated", href: null }, false)).toBe(null);

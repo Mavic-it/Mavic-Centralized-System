@@ -18,6 +18,16 @@ const profileInput = {
 } satisfies UpdateOwnUserProfileDto;
 
 describe('UserProfileService', () => {
+  it('returns minimal own-account identity and serializes the picture version', async () => {
+    const query = vi.fn().mockResolvedValue([{ name: 'Alex Employee', employeeId: 'employee-1', profilePictureUpdatedAt: new Date('2026-12-04T00:00:00Z') }]);
+    const service = new UserProfileService({ query } as unknown as DataSource);
+    await expect(service.getOwnIdentity('user-1')).resolves.toEqual({ name: 'Alex Employee', employeeId: 'employee-1', profilePictureUpdatedAt: '2026-12-04T00:00:00.000Z' });
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("WHERE u.id=$1 AND u.status='ACTIVE'"), ['user-1']);
+  });
+  it('rejects a missing or inactive identity', async () => {
+    const service = new UserProfileService({ query: vi.fn().mockResolvedValue([]) } as unknown as DataSource);
+    await expect(service.getOwnIdentity('missing')).rejects.toThrow('User account not found.');
+  });
   it('returns only the authenticated Super Admin account profile', async () => {
     const query = vi.fn().mockResolvedValue([
       {

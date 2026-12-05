@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { notificationDestination } from "../lib/notification-destination";
+import { notificationDestination, notificationMessage } from "../lib/notification-destination";
 import { IconActionButton } from "./icon-action-button";
 import styles from "./workspace-notifications.module.css";
 import { workspaceRealtime } from "../lib/workspace-realtime";
@@ -317,7 +317,7 @@ export function WorkspaceNotifications({
                     <span className={styles.copy}>
                       <strong>{alert.title}</strong>
                       <span className={styles.message}>From: {alert.senderName?.trim() || "Not recorded"}</span>
-                      <span className={styles.message}>{alert.message}</span>
+                      <span className={styles.message}>{notificationMessage(alert)}</span>
                       <time
                         dateTime={alert.createdAt}
                         title={new Date(alert.createdAt).toLocaleString(

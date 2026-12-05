@@ -5,6 +5,13 @@ import { UserProfileController } from './user-profile.controller.js';
 import type { UserProfileService } from './user-profile.service.js';
 
 describe('UserProfileController self-service identity', () => {
+  it('restricts header identity to the authenticated account', async () => {
+    const getOwnIdentity = vi.fn().mockResolvedValue({ name: 'Alex' });
+    const controller = new UserProfileController({ getOwnIdentity } as unknown as UserProfileService);
+    await controller.getOwnIdentity({ user: { userId: 'current-user' } } as AuthenticatedRequest);
+    expect(getOwnIdentity).toHaveBeenCalledWith('current-user');
+    expect(() => controller.getOwnIdentity({} as AuthenticatedRequest)).toThrow(UnauthorizedException);
+  });
   it('uses the authenticated account ID for profile reads', async () => {
     const getOwnProfile = vi.fn().mockResolvedValue({ mode: 'independent' });
     const controller = new UserProfileController({

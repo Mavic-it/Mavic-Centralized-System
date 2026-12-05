@@ -11,7 +11,7 @@ export function SpaceImageInput({ initialImage, onProcessing }: {
   const [error, setError] = useState("");
   const [processing, setProcessing] = useState(false);
   return (
-    <div>
+    <div className={s.spacePhotoInput} data-form-grid="custom">
       <input type="hidden" name="imageData" value={image} />
       <label>
         Space image
@@ -63,7 +63,7 @@ export function SpaceImageInput({ initialImage, onProcessing }: {
             }
           }} />
       </label>
-      <p>JPG, PNG or WebP, up to 10 MB. Images are resized for storage.</p>
+      <p>JPG, PNG or WebP, up to 10 MB.</p>
       {processing && <p role="status">Preparing image…</p>}
       {error && <p role="alert">{error}</p>}
       {image && <>

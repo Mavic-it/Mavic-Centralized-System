@@ -27,7 +27,6 @@ import { EmailService } from '../email/email.service.js';
 import { AccountProvisioningService } from './users/account-provisioning.service.js';
 import { CompanyController } from './companies/company.controller.js';
 import { CompanyService } from './companies/company.service.js';
-import { SystemModulesController } from './companies/system-modules.controller.js';
 
 @Module({
   imports: [SecurityModule, EmailModule],
@@ -36,7 +35,6 @@ import { SystemModulesController } from './companies/system-modules.controller.j
     PasswordManagementController,
     BranchesController,
     CompanyController,
-    SystemModulesController,
     RoleController,
     PermissionController,
     ModuleAccessController,

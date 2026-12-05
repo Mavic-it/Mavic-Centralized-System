@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { canAccessWorkspaceArea, permissionKeyForPath, workspaceAreaForPath } from "./workspace-access";
 
 describe("module access route mapping", () => {
+  it("removes System modules while retaining company and user module-access pages", () => {
+    expect(workspaceAreaForPath("/system/modules")).toBeUndefined();
+    expect(workspaceAreaForPath("/system/modules/example")).toBeUndefined();
+    expect(workspaceAreaForPath("/companies")).toBe("companies");
+    expect(permissionKeyForPath("/system/module-access", "users")).toBe("system.module-access");
+  });
   it("removes the duplicate central Reports area while retaining module reports", () => {
     expect(workspaceAreaForPath("/reports?category=attendance")).toBeUndefined();
     expect(workspaceAreaForPath("/reservations/reports")).toBe("reservations");

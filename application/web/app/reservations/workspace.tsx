@@ -669,6 +669,10 @@ export default function ReservationsWorkspace({
   };
   const submitBooking = async (e: FormEvent) => {
     e.preventDefault();
+    if (draft.start && draft.end && draft.end <= draft.start) {
+      showError("End time must be later than the start time.");
+      return;
+    }
     if (!review) {
       const bookingWeekday =
         new Date(`${draft.date}T12:00:00+08:00`).getUTCDay() || 7;
@@ -812,6 +816,7 @@ export default function ReservationsWorkspace({
     next.setUTCMonth(next.getUTCMonth() + direction);
     setDate(day(next));
   };
+  const invalidBookingTime = Boolean(draft.start && draft.end && draft.end <= draft.start);
   const duration = Math.max(
     0,
     (new Date(manilaIso(draft.date || date, draft.end)).getTime() -
@@ -1628,13 +1633,18 @@ export default function ReservationsWorkspace({
                     <input
                       required
                       type="time"
-                      min={settings.openTime}
+                      min={draft.start > settings.openTime ? draft.start : settings.openTime}
                       max={settings.closeTime}
                       value={draft.end}
+                      aria-invalid={invalidBookingTime || undefined}
+                      aria-describedby="reservation-end-time-hint"
                       onChange={(e) =>
                         setDraft({ ...draft, end: e.target.value })
                       }
                     />
+                    <small id="reservation-end-time-hint" className={invalidBookingTime ? s.timeError : s.timeHint} role={invalidBookingTime ? "alert" : undefined}>
+                      {invalidBookingTime ? "End time must be later than the start time." : "Choose an end time after the start time."}
+                    </small>
                   </label>
                   <label>
                     <FieldLabel required={true}>Guests</FieldLabel>
@@ -2151,7 +2161,7 @@ export default function ReservationsWorkspace({
           onClose={() => setSpaceDialog(false)}
         >
           <FormLayout
-            className={s.form}
+            className={`${s.form} ${s.spaceForm}`}
             onSubmit={async (e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
@@ -2163,10 +2173,9 @@ export default function ReservationsWorkspace({
                   branchId: f.get("branchId"),
                   name: f.get("name"),
                   type: f.get("type"),
-                  floor: f.get("floor"),
+                  floor: editingSpace?.floor ?? "",
                   capacity: Number(f.get("capacity")),
                   hourlyRate: Number(f.get("hourlyRate")),
-                  bufferMinutes: Number(f.get("bufferMinutes")),
                   isActive: f.get("isActive") === "on",
                   publicBookable: f.get("publicBookable") === "on",
                   imageData: f.get("imageData") || null,
@@ -2176,6 +2185,8 @@ export default function ReservationsWorkspace({
               if (ok) setSpaceDialog(false);
             }}
           >
+            <fieldset>
+              <legend>Space details</legend>
             <label>
               <FieldLabel required={true}>Branch</FieldLabel>
               <select
@@ -2202,7 +2213,7 @@ export default function ReservationsWorkspace({
               <FieldLabel required={true}>Space name</FieldLabel>
               <input name="name" required defaultValue={editingSpace?.name} />
             </label>
-            <div className={s.formGrid}>
+            <div className={s.formGrid} data-form-grid="custom">
               <label>
                 <FieldLabel required={true}>Type</FieldLabel>
                 <select required name="type" defaultValue={editingSpace?.type}>
@@ -2219,14 +2230,6 @@ export default function ReservationsWorkspace({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <FieldLabel required={true}>Floor</FieldLabel>
-                <input
-                  name="floor"
-                  required
-                  defaultValue={editingSpace?.floor}
-                />
               </label>
               <label>
                 <FieldLabel required={true}>Capacity</FieldLabel>
@@ -2248,18 +2251,14 @@ export default function ReservationsWorkspace({
                   defaultValue={editingSpace?.hourlyRate ?? 0}
                 />
               </label>
-              <label>
-                Buffer (minutes)
-                <input
-                  name="bufferMinutes"
-                  type="number"
-                  min="0"
-                  max="240"
-                  defaultValue={editingSpace?.bufferMinutes ?? 0}
-                />
-              </label>
             </div>
+            </fieldset>
+            <section className={s.spacePhoto} data-form-span="full">
+            <h3>Space photo</h3>
             <SpaceImageInput initialImage={editingSpace?.imageData} onProcessing={setSpaceImageProcessing} />
+            </section>
+            <section className={s.spaceOptions} data-form-span="full">
+            <h3>Booking options</h3>
             <label className={s.checkbox}>
               <input type="checkbox" name="publicBookable" defaultChecked={editingSpace?.publicBookable ?? false} />
               Allow public client reservations (meeting rooms and coworking only)
@@ -2272,7 +2271,9 @@ export default function ReservationsWorkspace({
               />{" "}
               Available for reservations
             </label>
+            </section>
             <div className={s.dialogActions}>
+              <button type="button" className={s.secondary} disabled={busy} onClick={() => setSpaceDialog(false)}>Cancel</button>
               <button className={s.primary} disabled={busy || spaceImageProcessing}>
                 Save space
               </button>

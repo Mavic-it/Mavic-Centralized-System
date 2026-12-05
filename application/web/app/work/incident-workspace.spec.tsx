@@ -76,6 +76,9 @@ describe("private incident workspace", () => {
       expect(html).toContain(text);
     expect(html.match(/attachments\/file-1/g)).toHaveLength(1);
     expect(html.match(/type="file"/g)).toHaveLength(1);
+    expect(html.indexOf("What happened")).toBeLessThan(html.indexOf("Current status"));
+    expect(html.indexOf("View report history")).toBeLessThan(html.indexOf("Next step"));
+    expect(html).toMatch(/<details[^>]*open=""/);
     expect(html).not.toContain("(optional)");
     expect(html).not.toContain("Assigned reviewer");
     expect(html).not.toContain("Last updated");

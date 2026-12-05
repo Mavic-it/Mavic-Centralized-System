@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CalendarDays } from "lucide-react";
@@ -13,8 +13,10 @@ import {
   workspaceAreaForPath,
 } from "../lib/workspace-access";
 import type { Context } from "./types";
+let testSearch = "";
+afterEach(() => { testSearch = ""; });
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(testSearch),
   usePathname: () => "/leave",
 }));
 const context: Context = {
@@ -27,6 +29,34 @@ const context: Context = {
   employees: [],
 };
 describe("Simple leave experience", () => {
+  function emptyPersonal(status = "") {
+    testSearch = status ? `status=${status}` : "";
+    const year = String(currentYear());
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    client.setQueryData(["leave", "context", "mine"], { ...context, ownEmployee: { id: "self", name: "Alex", branchId: "branch" } });
+    client.setQueryData(["leave", "types", true], []);
+    client.setQueryData(["leave", "personal-overview", year], { year: Number(year), balances: [], unpaid: [] });
+    client.setQueryData(["leave", "my-requests", `${status ? `status=${status}&` : ""}year=${year}&page=1&limit=20`], { items: [], total: 0, page: 1, limit: 20 });
+    return renderToStaticMarkup(<WorkspaceRoleProvider role="EMPLOYEE"><QueryClientProvider client={client}><Workspace section="mine" /></QueryClientProvider></WorkspaceRoleProvider>);
+  }
+  it("uses compact guidance and omits unused table controls for an empty personal history", () => {
+    const html = emptyPersonal();
+    expect(html).toContain("No leave balances or activity");
+    expect(html).toContain("No leave requests yet");
+    expect(html).not.toContain("Search this page");
+    expect(html).not.toContain("Newest submitted");
+    expect(html).not.toContain("All statuses");
+    expect(html).not.toContain("Previous");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Request Leave/);
+  });
+  it("keeps filters available and offers recovery for a filtered empty result", () => {
+    const html = emptyPersonal("APPROVED");
+    expect(html).toContain("No matching leave requests");
+    expect(html).toContain("Clear filters");
+    expect(html).toContain("All statuses");
+    expect(html).toContain("Search this page");
+    expect(html).not.toContain("Previous");
+  });
   it("shows configured unpaid and future types without fabricated available credits", () => {
     const base = {
       used: 0,

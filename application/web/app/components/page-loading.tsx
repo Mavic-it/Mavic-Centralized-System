@@ -286,7 +286,6 @@ function HrOverviewLoading() {
 
 export function EmployeeProfileLoading() {
   return <>
-    <Skeleton className="loading-action" />
     <section aria-hidden="true" className={styles.profileHero}>
       <Skeleton className="loading-profile-avatar" />
       <div className={styles.profileIdentity}><Skeleton className="loading-caption" /><Skeleton className="loading-section-title" /><Skeleton className="loading-description" /></div>

@@ -358,7 +358,6 @@ export function taskPdf(
   const generated = reportDateTime(generatedAt);
   const addPage = () => {
     const page: string[] = [];
-    pdfFill(page, 0, 831, 612, 11, brand);
     pdfDrawText(
       page,
       incident

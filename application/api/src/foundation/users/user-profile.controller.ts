@@ -34,6 +34,11 @@ type UploadedProfilePicture = {
 export class UserProfileController {
   constructor(private readonly profiles: UserProfileService) {}
 
+  @Get('identity')
+  getOwnIdentity(@Req() request: AuthenticatedRequest) {
+    return this.profiles.getOwnIdentity(this.requireUserId(request));
+  }
+
   @Get('profile')
   getOwnProfile(
     @Req() request: AuthenticatedRequest,
