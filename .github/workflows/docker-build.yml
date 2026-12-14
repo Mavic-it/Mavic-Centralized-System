@@ -1,4 +1,5 @@
 name: MAVIC Docker Build
+
 on:
   push:
     branches: [main]
@@ -11,7 +12,7 @@ permissions:
 
 concurrency:
   group: docker-build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   validate:
@@ -20,8 +21,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+
       - name: Validate Compose without loading environment files
         run: docker compose --env-file /dev/null -f compose.yml config --quiet
+
       - name: Check Docker build definitions
         run: |
           docker build --check -f application/web/Dockerfile .
@@ -45,7 +48,9 @@ jobs:
             label: MAVIC NestJS API
     steps:
       - uses: actions/checkout@v4
+
       - uses: docker/setup-buildx-action@v3
+
       - name: Build image without publishing
         uses: docker/build-push-action@v6
         with:
@@ -58,6 +63,7 @@ jobs:
             API_BASE_URL=http://api:4000
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
       - name: Verify image files and runtime dependencies without starting the app
         env:
           APP: ${{ matrix.app }}
@@ -82,34 +88,92 @@ jobs:
             "
           fi
 
-
   test:
     name: Unit tests, typechecks and builds
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+
       - uses: oven-sh/setup-bun@v2
+
       - name: Install workspace dependencies
         id: install
         run: bun install --frozen-lockfile
+
       - name: Typecheck API, including specs and E2E contracts
         run: bunx tsc --noEmit -p tsconfig.json
         working-directory: application/api
+
       - name: Run API unit tests
         run: bun run --filter api test
+
       - name: Run web unit tests
         run: bunx vitest run --maxWorkers=2
         working-directory: application/web
+
       - name: Run booking unit tests
         run: node --test
         working-directory: application/client-booking
+
       - name: Build API
         if: always() && steps.install.outcome == 'success'
         run: bun run --filter api build
+
       - name: Typecheck booking frontend
         if: always() && steps.install.outcome == 'success'
         run: bun run --filter client-booking typecheck
+
+  deploy-production:
+    name: Deploy MAVIC Production
+    needs: [validate, build, test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAVIC_PRODUCTION_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    concurrency:
+      group: mavic-production
+      cancel-in-progress: false
+
+    steps:
+      - name: Load restricted deployment SSH key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.MAVIC_DEPLOY_SSH_KEY }}
+
+      - name: Configure verified SSH host key
+        env:
+          MAVIC_VPS_KNOWN_HOSTS: ${{ secrets.MAVIC_VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$MAVIC_VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Deploy exact commit to production
+        env:
+          MAVIC_VPS_HOST: ${{ secrets.MAVIC_VPS_HOST }}
+          MAVIC_VPS_PORT: ${{ secrets.MAVIC_VPS_PORT }}
+          MAVIC_DEPLOY_USER: ${{ secrets.MAVIC_DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+
+          test -n "$MAVIC_VPS_HOST"
+          test -n "$MAVIC_VPS_PORT"
+          test -n "$MAVIC_DEPLOY_USER"
+
+          echo "Requesting deployment of commit: $GITHUB_SHA"
+
+          ssh \
+            -p "$MAVIC_VPS_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o ConnectTimeout=15 \
+            "$MAVIC_DEPLOY_USER@$MAVIC_VPS_HOST" \
+            "deploy $GITHUB_SHA"
