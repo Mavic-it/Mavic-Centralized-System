@@ -37,7 +37,7 @@ describe('MSPACES notifications module', () => {
       message: 'Your annual leave request has been approved.',
       type: 'INFO',
       read: false,
-      createdAt: '2026-10-10T12:00:00Z',
+      createdAt: new Date().toISOString(),
     });
 
     expect(note.title).toBe('Leave approved');
