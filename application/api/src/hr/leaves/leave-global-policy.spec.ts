@@ -82,7 +82,7 @@ describe('Leave global policy access', () => {
 
       const context = await service.context(manager);
 
-      expect(context.canConfigure).toBe(true);
+      expect(context.canConfigure).toBe(false);
       expect(context.canEditGlobalPolicies).toBe(false);
     },
   );
@@ -192,4 +192,190 @@ describe('Leave global policy access', () => {
     ).rejects.toThrow('Choose a supported credit year.');
     expect(transaction).toHaveBeenCalledTimes(6);
   });
+
+  it('allows a GLOBAL Branch Manager to create a global policy', async () => {
+    const managerQuery = vi.fn(async (_sql: string) => []);
+    const manager = { query: managerQuery } as unknown as EntityManager;
+    const transaction = vi.fn(
+      async (callback: (manager: EntityManager) => Promise<unknown>) =>
+        callback(manager),
+    );
+    const service = new LeaveService({
+      transaction,
+      query: vi.fn(async () => []),
+    } as unknown as DataSource);
+    vi.spyOn(service, 'scope').mockResolvedValue(['branch-1']);
+    vi.spyOn(service, 'audit').mockResolvedValue(undefined);
+    const globalManager = {
+      ...globalAdmin,
+      role: 'BRANCH_MANAGER' as const,
+      leaveSettingsAccess: 'GLOBAL' as const,
+    };
+
+    await expect(
+      service.saveType(globalManager, policyInput),
+    ).resolves.toMatchObject({ version: 1 });
+    expect(
+      managerQuery.mock.calls.some(([sql]) =>
+        sql.startsWith('INSERT INTO leave_types'),
+      ),
+    ).toBe(true);
+  });
+
+  it.each(['VIEW', 'DENY'] as const)(
+    'rejects direct global policy updates when hr.leave has a %s override',
+    async (effect) => {
+      const transaction = vi.fn();
+      const service = new LeaveService({
+        transaction,
+        query: vi.fn(async () => [
+          { permissionKey: 'hr.leave', effect },
+        ]),
+      } as unknown as DataSource);
+      const manager = {
+        ...globalAdmin,
+        role: 'HR_ADMIN' as const,
+      };
+
+      await expect(
+        service.saveType(manager, policyInput, 'type-1'),
+      ).rejects.toThrow('Leave settings edit access is required.');
+      expect(transaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects direct global policy updates when hr.leave.settings is VIEW-only', async () => {
+    const transaction = vi.fn();
+    const service = new LeaveService({
+      transaction,
+      query: vi.fn(async () => [
+        { permissionKey: 'hr.leave.settings', effect: 'VIEW' },
+      ]),
+    } as unknown as DataSource);
+    const manager = {
+      ...globalAdmin,
+      role: 'HR_ADMIN' as const,
+    };
+
+    await expect(
+      service.saveType(manager, policyInput, 'type-1'),
+    ).rejects.toThrow('Leave settings edit access is required.');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('does not allow a scoped manager to modify a policy in another branch', async () => {
+    const managerQuery = vi.fn(async (sql: string) =>
+      sql.startsWith('SELECT * FROM leave_types WHERE id=$1 FOR UPDATE')
+        ? [{ id: 'type-1', version: 1, code: 'VL' }]
+        : [],
+    );
+    const transaction = vi.fn(
+      async (callback: (manager: EntityManager) => Promise<unknown>) =>
+        callback({ query: managerQuery } as unknown as EntityManager),
+    );
+    const service = new LeaveService({
+      transaction,
+      query: vi.fn(async () => []),
+    } as unknown as DataSource);
+    vi.spyOn(service, 'scope').mockResolvedValue(['branch-1']);
+    vi.spyOn(service, 'policy').mockResolvedValue({
+      policy: { branchId: 'branch-2' },
+      version: 1,
+    } as never);
+    const scopedManager = {
+      ...globalAdmin,
+      role: 'BRANCH_MANAGER' as const,
+      leaveSettingsAccess: 'SCOPED' as const,
+    };
+
+    await expect(
+      service.saveType(scopedManager, policyInput, 'type-1'),
+    ).rejects.toThrow('Branch policy access is required.');
+    expect(
+      managerQuery.mock.calls.some(([sql]) =>
+        sql.startsWith('UPDATE leave_types'),
+      ),
+    ).toBe(false);
+  });
+
+  it('blocks parent VIEW overrides on direct settings, credit, and reset mutations', async () => {
+    const transaction = vi.fn();
+    const service = new LeaveService({
+      transaction,
+      query: vi.fn(async () => [
+        { permissionKey: 'hr.leave', effect: 'VIEW' },
+      ]),
+    } as unknown as DataSource);
+    const manager = {
+      ...globalAdmin,
+      role: 'HR_ADMIN' as const,
+    };
+
+    await expect(
+      service.assign(manager, {
+        typeId: '11111111-1111-4111-8111-111111111111',
+        employeeId: 'employee',
+        eligible: true,
+        silVerified: false,
+        reason: 'Eligibility change',
+      }),
+    ).rejects.toThrow('Leave settings edit access is required.');
+    await expect(
+      service.allocate(manager, {
+        year: 2026,
+        reason: 'Annual allocation',
+      }),
+    ).rejects.toThrow('Leave settings edit access is required.');
+    await expect(
+      service.adjust(manager, 'employee', {
+        typeId: '11111111-1111-4111-8111-111111111111',
+        year: 2026,
+        days: 1,
+        reason: 'Credit correction',
+        key: '22222222-2222-4222-8222-222222222222',
+      }),
+    ).rejects.toThrow('Leave balance edit access is required.');
+    await expect(
+      service.saveResetSchedule(manager, 'employee', {
+        typeId: '11111111-1111-4111-8111-111111111111',
+      }),
+    ).rejects.toThrow('Leave balance edit access is required.');
+    await expect(
+      service.resetBalance(manager, 'employee', {
+        typeId: '11111111-1111-4111-8111-111111111111',
+        key: '22222222-2222-4222-8222-222222222222',
+        reason: 'Annual reset',
+      }),
+    ).rejects.toThrow('Leave balance edit access is required.');
+
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it.each(['VIEW', 'DENY'] as const)(
+    'blocks direct credit adjustments with a %s override on hr.leave.balances',
+    async (effect) => {
+      const transaction = vi.fn();
+      const service = new LeaveService({
+        transaction,
+        query: vi.fn(async () => [
+          { permissionKey: 'hr.leave.balances', effect },
+        ]),
+      } as unknown as DataSource);
+      const manager = {
+        ...globalAdmin,
+        role: 'HR_ADMIN' as const,
+      };
+
+      await expect(
+        service.adjust(manager, 'employee', {
+          typeId: '11111111-1111-4111-8111-111111111111',
+          year: 2026,
+          days: 1,
+          reason: 'Credit correction',
+          key: '22222222-2222-4222-8222-222222222222',
+        }),
+      ).rejects.toThrow('Leave balance edit access is required.');
+      expect(transaction).not.toHaveBeenCalled();
+    },
+  );
 });
