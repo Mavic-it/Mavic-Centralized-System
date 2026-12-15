@@ -40,6 +40,7 @@ export class AuthMiddleware {
         branchIds: payload.branchIds,
         allBranches: payload.allBranches,
         scope: payload.scope,
+        leaveSettingsAccess: payload.leaveSettingsAccess,
         expiresAt: payload.expiresAt,
         mustChangePassword: security.mustChangePassword,
       };

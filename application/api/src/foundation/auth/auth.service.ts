@@ -156,6 +156,7 @@ export class AuthService {
       branchId,
       ...(access.canSwitch ? { allBranches: true } : {}),
       scope: access.canSwitch ? (access.companyWide ? 'ALL' : 'BRANCH') : branchId ? 'BRANCH' : 'ALL',
+      leaveSettingsAccess: access.leaveSettingsAccess,
       expiresAt: new Date(Date.now() + SESSION_LIFETIME_SECONDS * 1000).toISOString(),
       jti: randomUUID(),
     };
@@ -178,13 +179,33 @@ export class AuthService {
   }
   private async branchAccessFor(user: UserRecord) {
     const canSwitch = ['SUPER_ADMIN','IT_ADMIN','HR_ADMIN','BRANCH_MANAGER'].includes(user.role);
-    if (!canSwitch) return { canSwitch: false, branches: [] as {id:string;name:string}[], defaultAll: false, companyWide: false };
-    if (user.role === 'SUPER_ADMIN') return { canSwitch: true, branches: await this.branches.listAllActiveBranches(), defaultAll: true, companyWide: true };
-    if (user.role === 'IT_ADMIN') return { canSwitch: true, branches: await this.branches.limitToCompanyMembership(user.id, await this.branches.listAllActiveBranches()), defaultAll: true, companyWide: true };
+    if (!canSwitch) return { canSwitch: false, branches: [] as {id:string;name:string}[], defaultAll: false, companyWide: false, leaveSettingsAccess: 'NONE' as const };
+    if (user.role === 'SUPER_ADMIN') return { canSwitch: true, branches: await this.branches.listAllActiveBranches(), defaultAll: true, companyWide: true, leaveSettingsAccess: 'GLOBAL' as const };
+    if (user.role === 'IT_ADMIN') return { canSwitch: true, branches: await this.branches.limitToCompanyMembership(user.id, await this.branches.listAllActiveBranches()), defaultAll: true, companyWide: true, leaveSettingsAccess: 'NONE' as const };
     const setting = await this.branches.getAdminBranchAccess(user.id);
     const global = ['SUPER_ADMIN','IT_ADMIN'].includes(user.role) || (user.role === 'HR_ADMIN' && !user.branchId && setting.mode === 'ASSIGNED');
-    const branches = !canSwitch ? [] : global ? await this.branches.listAllActiveBranches() : await this.branches.listAccessibleBranches(user.id, user.branchId, user.role);
-    return { canSwitch, branches: await this.branches.limitToCompanyMembership(user.id, branches), defaultAll: true, companyWide: user.role === 'HR_ADMIN' && !user.branchId && (global || setting.mode === 'ALL') };
+    const accessible = global ? await this.branches.listAllActiveBranches() : await this.branches.listAccessibleBranches(user.id, user.branchId, user.role);
+    const branches = await this.branches.limitToCompanyMembership(user.id, accessible);
+    let leaveSettingsAccess: 'NONE' | 'SCOPED' | 'GLOBAL' = 'NONE';
+    if (
+      ['HR_ADMIN', 'BRANCH_MANAGER'].includes(user.role) &&
+      branches.length
+    ) {
+      const allActiveBranches = await this.branches.listAllActiveBranches();
+      const coversAllSystemBranches =
+        allActiveBranches.length > 0 &&
+        allActiveBranches.every((branch) =>
+          branches.some((accessibleBranch) => accessibleBranch.id === branch.id),
+        );
+      leaveSettingsAccess = coversAllSystemBranches ? 'GLOBAL' : 'SCOPED';
+    }
+    return {
+      canSwitch,
+      branches,
+      defaultAll: true,
+      companyWide: user.role === 'HR_ADMIN' && !user.branchId && (global || setting.mode === 'ALL'),
+      leaveSettingsAccess,
+    };
   }
 
   async validateWorkspaceSession(token: string): Promise<SessionValidationResult> {
@@ -207,7 +228,8 @@ export class AuthService {
         return { valid: false, reason: 'session_branch_access_removed' };
       const primary = payload.branchId && allowed.includes(payload.branchId) ? payload.branchId : allowed[0] ?? null;
       return { ...validation, payload: { ...payload, branchIds: allowed, allBranches: true,
-        branchId: primary, scope: access.companyWide ? 'ALL' : 'BRANCH' } };
+        branchId: primary, scope: access.companyWide ? 'ALL' : 'BRANCH',
+        leaveSettingsAccess: access.leaveSettingsAccess } };
     }
     if (user.role === 'EMPLOYEE' || user.role === 'STAFF') {
       if (!user.branchId || payload.branchId !== user.branchId || payload.scope !== 'BRANCH')

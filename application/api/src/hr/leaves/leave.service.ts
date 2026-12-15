@@ -54,10 +54,52 @@ export class LeaveService {
       throw new ForbiddenException('Leave management access required.');
   }
   configure(user: AuthUserContext) {
-    if (!['SUPER_ADMIN', 'HR_ADMIN'].includes(user.role))
+    if (
+      !['SUPER_ADMIN', 'HR_ADMIN'].includes(user.role) &&
+      !(
+        user.role === 'BRANCH_MANAGER' &&
+        ['SCOPED', 'GLOBAL'].includes(user.leaveSettingsAccess ?? 'NONE')
+      )
+    )
       throw new ForbiddenException(
-        'Only authorized HR administrators can change leave credits or settings.',
+        'Leave settings access is required for this operation.',
       );
+  }
+  private canEditGlobalPolicies(user: AuthUserContext) {
+    return (
+      user.role === 'SUPER_ADMIN' ||
+      (['HR_ADMIN', 'BRANCH_MANAGER'].includes(user.role) &&
+        ['SCOPED', 'GLOBAL'].includes(user.leaveSettingsAccess ?? 'NONE'))
+    );
+  }
+  private async globalPolicyEditCapability(user: AuthUserContext) {
+    if (!this.canEditGlobalPolicies(user)) return false;
+    if (user.role === 'SUPER_ADMIN') return true;
+    const overrides = await this.db.query<
+      Array<{ permissionKey: string; effect: 'ALLOW' | 'VIEW' | 'EDIT' | 'DENY' }>
+    >(
+      `SELECT permission_key AS "permissionKey",effect
+       FROM user_module_permissions
+       WHERE user_id=$1 AND permission_key=ANY($2::text[])`,
+      [user.userId, ['hr.leave', 'hr.leave.settings']],
+    );
+    return !overrides.some(({ effect }) => effect === 'VIEW' || effect === 'DENY');
+  }
+  private canChangePolicyScope(user: AuthUserContext) {
+    return (
+      user.role === 'SUPER_ADMIN' || user.leaveSettingsAccess === 'GLOBAL'
+    );
+  }
+  private configureCredits(user: AuthUserContext) {
+    if (
+      ['SUPER_ADMIN', 'HR_ADMIN'].includes(user.role) ||
+      (user.role === 'BRANCH_MANAGER' &&
+        ['SCOPED', 'GLOBAL'].includes(user.leaveSettingsAccess ?? 'NONE'))
+    )
+      return;
+    throw new ForbiddenException(
+      'Only authorized HR administrators or assigned Branch Managers can adjust or reset leave credits.',
+    );
   }
   async scope(
     user: AuthUserContext,
@@ -68,12 +110,6 @@ export class LeaveService {
     if (user.branchIds !== undefined) {
       if (branchId && !user.branchIds.includes(branchId))
         throw new ForbiddenException('Branch access denied.');
-      if (
-        user.allBranches &&
-        user.scope === 'ALL' &&
-        ['SUPER_ADMIN', 'HR_ADMIN'].includes(user.role)
-      )
-        return branchId ? [branchId] : null;
       return branchId ? [branchId] : user.branchIds;
     }
     if (
@@ -119,6 +155,8 @@ export class LeaveService {
   }
   async context(user: AuthUserContext) {
     const own = await this.own(user);
+    const canEditGlobalPolicies =
+      await this.globalPolicyEditCapability(user);
     const admin = ['SUPER_ADMIN', 'HR_ADMIN', 'BRANCH_MANAGER'].includes(
       user.role,
     );
@@ -143,8 +181,16 @@ export class LeaveService {
         ? { id: own.id, name: own.name, branchId: own.branchId }
         : null,
       canReview: admin,
-      canConfigure: ['SUPER_ADMIN', 'HR_ADMIN'].includes(user.role),
-      globalScope: scope === null,
+      canConfigure:
+        ['SUPER_ADMIN', 'HR_ADMIN'].includes(user.role) ||
+        (user.role === 'BRANCH_MANAGER' &&
+          ['SCOPED', 'GLOBAL'].includes(user.leaveSettingsAccess ?? 'NONE')),
+      canEditGlobalPolicies,
+      canAdjustCredits:
+        ['SUPER_ADMIN', 'HR_ADMIN'].includes(user.role) ||
+        (user.role === 'BRANCH_MANAGER' &&
+          ['SCOPED', 'GLOBAL'].includes(user.leaveSettingsAccess ?? 'NONE')),
+      globalScope: user.leaveSettingsAccess === 'GLOBAL',
       branches,
       employees,
     };
@@ -1221,7 +1267,7 @@ export class LeaveService {
     employeeId: string,
     input: AdjustmentDto,
   ) {
-    this.configure(user);
+    this.configureCredits(user);
     year(input.year);
     halfUnits(input.days);
     if (!input.reason.trim())
@@ -1294,7 +1340,7 @@ export class LeaveService {
     employeeId: string,
     typeId: string,
   ) {
-    this.configure(user);
+    this.configureCredits(user);
     const e = await this.employee(employeeId, this.db.manager);
     await this.scope(user, e.branchId);
     const [row] = await this.db.query<Array<{ nextDate: string | null }>>(
@@ -1308,7 +1354,7 @@ export class LeaveService {
     employeeId: string,
     input: ResetScheduleDto,
   ) {
-    this.configure(user);
+    this.configureCredits(user);
     if (input.nextDate) {
       date(input.nextDate);
       if (input.nextDate <= today() || input.nextDate.endsWith('02-29'))
@@ -1338,7 +1384,7 @@ export class LeaveService {
     input: ResetBalanceDto,
     scheduledDate?: string,
   ) {
-    this.configure(user);
+    this.configureCredits(user);
     if (!input.reason.trim())
       throw new BadRequestException('A reset reason is required.');
     return this.db.transaction(async (m) => {
@@ -1496,12 +1542,15 @@ export class LeaveService {
         'SIL requires explicit HR eligibility assignments.',
       );
     const scopes = await this.scope(user);
+    const globalPolicyAccess = this.canEditGlobalPolicies(user);
+    const globalScopeAccess = this.canChangePolicyScope(user);
     if (
-      scopes !== null &&
-      (!input.branchId || !scopes.includes(input.branchId))
+      input.branchId
+        ? scopes !== null && !scopes.includes(input.branchId)
+        : !globalPolicyAccess || (!id && !globalScopeAccess)
     )
       throw new ForbiddenException(
-        'Branch HR can edit policies for their own branch only.',
+        'This system-wide leave policy operation is not permitted for this account.',
       );
     if (
       input.branchId &&
@@ -1540,12 +1589,22 @@ export class LeaveService {
           if (!old) throw new NotFoundException('Leave type not found.');
           const previous = await this.policy(m, id, '2200-12-31');
           if (
-            scopes !== null &&
-            (!previous.policy.branchId ||
-              !scopes.includes(previous.policy.branchId))
+            previous.policy.branchId
+              ? scopes !== null &&
+                !scopes.includes(previous.policy.branchId)
+              : !globalPolicyAccess
           )
             throw new ForbiddenException(
-              'Global settings require organization-wide HR access.',
+              previous.policy.branchId
+                ? 'Branch policy access is required.'
+                : 'Global leave policy access is required.',
+            );
+          if (
+            previous.policy.branchId !== (input.branchId ?? null) &&
+            !globalScopeAccess
+          )
+            throw new ForbiddenException(
+              'Only accounts with all-branch access can change a leave policy scope.',
             );
           if (old.version !== input.version)
             throw new ConflictException(

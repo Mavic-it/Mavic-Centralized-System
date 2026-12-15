@@ -69,7 +69,7 @@ describe("Organized employee balances", () => {
       onAdjust: () => {},
     };
     const manager = renderToStaticMarkup(
-      <EmployeeBalanceDrawer {...props} canConfigure={false} />,
+      <EmployeeBalanceDrawer {...props} canAdjustCredits={false} />,
     );
     expect(manager).toContain("Used days</dt><dd>2</dd>");
     expect(manager).toContain("Allocated");
@@ -81,7 +81,7 @@ describe("Organized employee balances", () => {
     expect(manager).not.toContain("Adjust credits");
     expect(manager).not.toMatch(/<details[^>]*\sopen[=>\s]/);
     const hr = renderToStaticMarkup(
-      <EmployeeBalanceDrawer {...props} canConfigure />,
+      <EmployeeBalanceDrawer {...props} canAdjustCredits />,
     );
     expect(hr).toContain("Adjust credits");
   });
@@ -104,6 +104,8 @@ describe("Organized employee balances", () => {
       ownEmployee: null,
       canReview: true,
       canConfigure: true,
+      canEditGlobalPolicies: true,
+      canAdjustCredits: true,
       globalScope: true,
       branches: [],
       employees: [],

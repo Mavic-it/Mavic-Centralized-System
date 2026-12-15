@@ -12,6 +12,7 @@ export type SessionPayload = {
   branchIds?: string[];
   allBranches?: boolean;
   scope?: 'OWN' | 'TEAM' | 'BRANCH' | 'ALL';
+  leaveSettingsAccess?: 'NONE' | 'SCOPED' | 'GLOBAL';
   expiresAt?: string;
 };
 

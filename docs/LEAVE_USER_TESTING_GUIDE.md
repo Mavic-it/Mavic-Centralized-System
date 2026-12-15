@@ -12,8 +12,8 @@ There is **one final approval step**. There is no separate Manager then HR appro
 | --- | --- | --- |
 | My Leave (`/my-leave`) | Personal credits, unpaid activity, filing, request history and cancellation | Account linked to an employee; IT Admin excluded |
 | Requests & Approvals (`/leave`) | Filter, open and decide employee requests | Super Admin, HR Admin, Branch Manager within scope |
-| Leave Balances (`/leave/balances`) | View employee balances and ledger history | Authorized management; only Super Admin/HR Admin can adjust |
-| Leave Settings (`/leave/settings`) | Policies, eligibility and annual allocation | Super Admin/authorized HR Admin |
+| Leave Balances (`/leave/balances`) | View employee balances and ledger history | Authorized management; HR Admins and Branch Managers with leave-settings access can adjust within authorized branches |
+| Leave Settings (`/leave/settings`) | Policies, eligibility and annual allocation | Super Admin/authorized HR Admin or Branch Manager with leave-settings access |
 | Reports & Analytics (`/leave/reports`) | Review totals, drill into types/statuses and export | Authorized management within scope |
 
 ## 2. What is configured locally now
@@ -51,7 +51,7 @@ No verified SIL eligibility assignment was found. SIL requires both the eligible
 
 ### Check the policy
 
-Open Leave Management -> Leave Settings -> edit the chosen type. Check Active policy, effective date, Paid leave, eligibility, annual days, allocation frequency, attachment policy and branch scope. For the first test, use an existing policy without changing it.
+Open Leave Management -> Leave Settings -> edit the chosen type. Authorized HR Admins and Branch Managers with leave-settings access can edit existing system-wide policy values; those changes affect all active branches across all companies. Creating a system-wide type or changing policy branch scope still requires all-branch access. Check Active policy, effective date, Paid leave, eligibility, annual days, allocation frequency, attachment policy and branch scope. For the first test, use an existing policy without changing it.
 
 Policies are versioned. Existing requests retain the policy they were filed under. A later edit does not change their cancellation, payment or half-day rules retroactively.
 

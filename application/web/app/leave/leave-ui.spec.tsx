@@ -3,8 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CalendarDays } from "lucide-react";
 import { Workspace } from "./workspace";
+import { Settings } from "./settings";
 import { PersonalLeave, PersonalAccountInfo } from "./personal-overview";
 import { WorkspaceRoleProvider } from "../components/workspace-role-context";
+import { DialogProvider } from "../components/ui/confirmation-provider";
 import { currentYear } from "./api";
 import { TypeBreakdown } from "./type-breakdown";
 import { SidebarNavGroup } from "../components/sidebar-nav-group";
@@ -12,7 +14,7 @@ import {
   canAccessWorkspaceArea,
   workspaceAreaForPath,
 } from "../lib/workspace-access";
-import type { Context } from "./types";
+import type { Context, LeaveType } from "./types";
 let testSearch = "";
 afterEach(() => { testSearch = ""; });
 vi.mock("next/navigation", () => ({
@@ -24,11 +26,101 @@ const context: Context = {
   ownEmployee: null,
   canReview: true,
   canConfigure: true,
+  canEditGlobalPolicies: true,
+  canAdjustCredits: true,
   globalScope: true,
   branches: [],
   employees: [],
 };
 describe("Simple leave experience", () => {
+  it("shows Edit for an authorized scoped manager on a system-wide leave policy", () => {
+    const managerContext: Context = {
+      ...context,
+      canEditGlobalPolicies: true,
+      globalScope: false,
+      branches: [{ id: "branch-1", name: "Branch One" }],
+    };
+    const globalType: LeaveType = {
+      id: "type-1",
+      code: "VL",
+      name: "Vacation Leave",
+      description: "",
+      active: true,
+      version: 1,
+      effectiveFrom: "2026-12-01",
+      policy: {
+        annualDays: 10,
+        paid: true,
+        eligibility: "ACTIVE",
+        frequency: "ANNUAL",
+        halfDay: false,
+        attachmentRule: "OPTIONAL",
+        automaticAllocation: false,
+        blockInsufficient: true,
+        minimumServiceMonths: 0,
+        minimumNoticeDays: 3,
+        employmentTypes: [],
+        branchId: null,
+        allowApprovedCancellation: false,
+        carryover: "NONE",
+      },
+    };
+    const client = new QueryClient();
+    const html = renderToStaticMarkup(
+      <DialogProvider>
+        <QueryClientProvider client={client}>
+          <Settings context={managerContext} types={[globalType]} />
+        </QueryClientProvider>
+      </DialogProvider>,
+    );
+
+    expect(html).toContain('aria-label="Edit Vacation Leave leave policy"');
+    expect(html).not.toContain("Global policy</span>");
+  });
+
+  it("keeps global policy rows read-only without the explicit policy capability", () => {
+    const client = new QueryClient();
+    const html = renderToStaticMarkup(
+      <DialogProvider>
+        <QueryClientProvider client={client}>
+          <Settings
+            context={{ ...context, canEditGlobalPolicies: false }}
+            types={[
+              {
+                id: "type-1",
+                code: "VL",
+                name: "Vacation Leave",
+                description: "",
+                active: true,
+                version: 1,
+                effectiveFrom: "2026-12-01",
+                policy: {
+                  annualDays: 10,
+                  paid: true,
+                  eligibility: "ACTIVE",
+                  frequency: "ANNUAL",
+                  halfDay: false,
+                  attachmentRule: "OPTIONAL",
+                  automaticAllocation: false,
+                  blockInsufficient: true,
+                  minimumServiceMonths: 0,
+                  minimumNoticeDays: 3,
+                  employmentTypes: [],
+                  branchId: null,
+                  allowApprovedCancellation: false,
+                  carryover: "NONE",
+                },
+              },
+            ]}
+          />
+        </QueryClientProvider>
+      </DialogProvider>,
+    );
+
+    expect(html).not.toContain('aria-label="Edit Vacation Leave leave policy"');
+    expect(html).toContain("Global policy");
+  });
+
   function emptyPersonal(status = "") {
     testSearch = status ? `status=${status}` : "";
     const year = String(currentYear());
@@ -208,7 +300,7 @@ describe("Simple leave experience", () => {
       /href="\/leave\/balances"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/leave\/balances"/,
     );
   });
-  it("allows IT only into personal leave and keeps managers outside policy configuration", () => {
+  it("gives HR Admins and Branch Managers the same leave-settings navigation", () => {
     expect(canAccessWorkspaceArea("IT_ADMIN", "my-leave", ["people.my-leave"])).toBe(true);
     expect(canAccessWorkspaceArea("IT_ADMIN", "leave-management", ["people.my-leave"])).toBe(false);
     expect(canAccessWorkspaceArea("IT_ADMIN", "leave-settings", ["people.my-leave"])).toBe(false);
@@ -221,9 +313,8 @@ describe("Simple leave experience", () => {
     expect(canAccessWorkspaceArea("BRANCH_MANAGER", "leave-management")).toBe(
       true,
     );
-    expect(canAccessWorkspaceArea("BRANCH_MANAGER", "leave-settings")).toBe(
-      false,
-    );
+    expect(canAccessWorkspaceArea("HR_ADMIN", "leave-settings")).toBe(true);
+    expect(canAccessWorkspaceArea("BRANCH_MANAGER", "leave-settings")).toBe(true);
     expect(workspaceAreaForPath("/leave/settings")).toBe("leave-settings");
     expect(workspaceAreaForPath("/leave/balances")).toBe("leave-management");
   });

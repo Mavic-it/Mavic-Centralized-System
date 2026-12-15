@@ -37,6 +37,7 @@ export class AuthController {
       branchId: user.branchId,
       branchIds: user.branchIds,
       allBranches: user.allBranches,
+      leaveSettingsAccess: user.leaveSettingsAccess,
       expiresAt: user.expiresAt,
       mustChangePassword: user.mustChangePassword ?? false,
       deniedPermissionKeys: [] as string[],
@@ -68,7 +69,7 @@ export class AuthController {
         if (owner && !available.get(owner)) modes.set(item.key, 'DENY');
       }
     }
-    return { userId:user.userId,email:user.email,role:user.role,branchId:user.branchId,branchIds:user.branchIds,allBranches:user.allBranches,expiresAt:user.expiresAt,mustChangePassword:user.mustChangePassword??false,deniedPermissionKeys:[...modes].filter(([,mode])=>mode==='DENY').map(([key])=>key),grantedPermissionKeys:[...modes].filter(([,mode])=>mode!=='DENY').map(([key])=>key),editPermissionKeys:[...modes].filter(([,mode])=>mode==='EDIT').map(([key])=>key) };
+    return { userId:user.userId,email:user.email,role:user.role,branchId:user.branchId,branchIds:user.branchIds,allBranches:user.allBranches,leaveSettingsAccess:user.leaveSettingsAccess,expiresAt:user.expiresAt,mustChangePassword:user.mustChangePassword??false,deniedPermissionKeys:[...modes].filter(([,mode])=>mode==='DENY').map(([key])=>key),grantedPermissionKeys:[...modes].filter(([,mode])=>mode!=='DENY').map(([key])=>key),editPermissionKeys:[...modes].filter(([,mode])=>mode==='EDIT').map(([key])=>key) };
   }
 
   @Get('branches')

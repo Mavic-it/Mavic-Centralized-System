@@ -73,6 +73,10 @@ export class AuthGuard implements CanActivate {
       ownEmployeeResource = account?.employeeId === ownEmployeeResourceId;
     }
     const workModuleKey = path.match(/^\/work\/(tasks|incidents)(?:\/|$)/)?.[1];
+    const leaveSettingsMutation =
+      (request.method === 'POST' &&
+        /^\/leave\/(?:types|assignments|allocate)$/.test(path)) ||
+      (request.method === 'PATCH' && /^\/leave\/types\/[^/]+$/.test(path));
     const leaveDetailId = request.method === 'GET'
       ? path.match(/^\/leave\/requests\/([0-9a-f-]{36})(?:\/document)?$/i)?.[1]
       : undefined;
@@ -88,6 +92,7 @@ export class AuthGuard implements CanActivate {
       : request.method === 'GET' && path === '/employees/account-options' ? 'system.users'
       : ['/attendance/me','/attendance/clock-in','/attendance/clock-out'].includes(path) || path.startsWith('/attendance/official-business/') && !['SUPER_ADMIN','HR_ADMIN','BRANCH_MANAGER'].includes(user.role) ? 'people.my-portal'
       : ownLeaveResource || path === '/leave/me' || path.startsWith('/leave/me/') ? 'people.my-leave'
+      : leaveSettingsMutation ? 'hr.leave.settings'
       : /^\/reservations\/payment-(accounts|policy)(?:\/|$)/.test(path) ? 'operations.reservations.settings'
       : path === '/reservations' || path.startsWith('/reservations/') && !/^\/reservations\/(spaces|reports|settings)(?:\/|$)/.test(path) ? 'operations.reservations.list'
       : path.startsWith('/users/module-access') ? 'system.module-access'

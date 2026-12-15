@@ -29,6 +29,8 @@ export type Context = {
   ownEmployee: { id: string; name: string; branchId: string } | null;
   canReview: boolean;
   canConfigure: boolean;
+  canEditGlobalPolicies: boolean;
+  canAdjustCredits: boolean;
   globalScope: boolean;
   branches: Array<{ id: string; name: string }>;
   employees: Array<{ id: string; name: string; branchId: string }>;
