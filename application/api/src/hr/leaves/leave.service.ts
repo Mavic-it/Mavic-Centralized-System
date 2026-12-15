@@ -72,18 +72,39 @@ export class LeaveService {
         ['SCOPED', 'GLOBAL'].includes(user.leaveSettingsAccess ?? 'NONE'))
     );
   }
-  private async globalPolicyEditCapability(user: AuthUserContext) {
-    if (!this.canEditGlobalPolicies(user)) return false;
-    if (user.role === 'SUPER_ADMIN') return true;
+  private async hasViewOrDenyOverride(
+    user: AuthUserContext,
+    permissionKeys: string[],
+  ) {
+    if (user.role === 'SUPER_ADMIN') return false;
     const overrides = await this.db.query<
       Array<{ permissionKey: string; effect: 'ALLOW' | 'VIEW' | 'EDIT' | 'DENY' }>
     >(
       `SELECT permission_key AS "permissionKey",effect
        FROM user_module_permissions
        WHERE user_id=$1 AND permission_key=ANY($2::text[])`,
-      [user.userId, ['hr.leave', 'hr.leave.settings']],
+      [user.userId, permissionKeys],
     );
-    return !overrides.some(({ effect }) => effect === 'VIEW' || effect === 'DENY');
+    return overrides.some(
+      ({ effect }) => effect === 'VIEW' || effect === 'DENY',
+    );
+  }
+  private async globalPolicyEditCapability(user: AuthUserContext) {
+    if (!this.canEditGlobalPolicies(user)) return false;
+    return !(await this.hasViewOrDenyOverride(user, [
+      'hr.leave',
+      'hr.leave.settings',
+    ]));
+  }
+  private async assertLeaveSettingsEdit(user: AuthUserContext) {
+    this.configure(user);
+    if (
+      await this.hasViewOrDenyOverride(user, [
+        'hr.leave',
+        'hr.leave.settings',
+      ])
+    )
+      throw new ForbiddenException('Leave settings edit access is required.');
   }
   private canChangePolicyScope(user: AuthUserContext) {
     return (
@@ -100,6 +121,16 @@ export class LeaveService {
     throw new ForbiddenException(
       'Only authorized HR administrators or assigned Branch Managers can adjust or reset leave credits.',
     );
+  }
+  private async assertLeaveBalanceEdit(user: AuthUserContext) {
+    this.configureCredits(user);
+    if (
+      await this.hasViewOrDenyOverride(user, [
+        'hr.leave',
+        'hr.leave.balances',
+      ])
+    )
+      throw new ForbiddenException('Leave balance edit access is required.');
   }
   async scope(
     user: AuthUserContext,
@@ -160,6 +191,22 @@ export class LeaveService {
     const admin = ['SUPER_ADMIN', 'HR_ADMIN', 'BRANCH_MANAGER'].includes(
       user.role,
     );
+    const canConfigure =
+      (['SUPER_ADMIN', 'HR_ADMIN'].includes(user.role) ||
+        (user.role === 'BRANCH_MANAGER' &&
+          ['SCOPED', 'GLOBAL'].includes(user.leaveSettingsAccess ?? 'NONE'))) &&
+      !(await this.hasViewOrDenyOverride(user, [
+        'hr.leave',
+        'hr.leave.settings',
+      ]));
+    const canAdjustCredits =
+      (['SUPER_ADMIN', 'HR_ADMIN'].includes(user.role) ||
+        (user.role === 'BRANCH_MANAGER' &&
+          ['SCOPED', 'GLOBAL'].includes(user.leaveSettingsAccess ?? 'NONE'))) &&
+      !(await this.hasViewOrDenyOverride(user, [
+        'hr.leave',
+        'hr.leave.balances',
+      ]));
     const scope = admin ? await this.scope(user) : own ? [own.branchId] : [];
     const branches = await this.db.query<Array<{ id: string; name: string }>>(
       'SELECT id,name FROM branches WHERE ($1::text[] IS NULL OR id=ANY($1)) ORDER BY name',
@@ -181,15 +228,9 @@ export class LeaveService {
         ? { id: own.id, name: own.name, branchId: own.branchId }
         : null,
       canReview: admin,
-      canConfigure:
-        ['SUPER_ADMIN', 'HR_ADMIN'].includes(user.role) ||
-        (user.role === 'BRANCH_MANAGER' &&
-          ['SCOPED', 'GLOBAL'].includes(user.leaveSettingsAccess ?? 'NONE')),
+      canConfigure,
       canEditGlobalPolicies,
-      canAdjustCredits:
-        ['SUPER_ADMIN', 'HR_ADMIN'].includes(user.role) ||
-        (user.role === 'BRANCH_MANAGER' &&
-          ['SCOPED', 'GLOBAL'].includes(user.leaveSettingsAccess ?? 'NONE')),
+      canAdjustCredits,
       globalScope: user.leaveSettingsAccess === 'GLOBAL',
       branches,
       employees,
@@ -1267,7 +1308,7 @@ export class LeaveService {
     employeeId: string,
     input: AdjustmentDto,
   ) {
-    this.configureCredits(user);
+    await this.assertLeaveBalanceEdit(user);
     year(input.year);
     halfUnits(input.days);
     if (!input.reason.trim())
@@ -1354,7 +1395,7 @@ export class LeaveService {
     employeeId: string,
     input: ResetScheduleDto,
   ) {
-    this.configureCredits(user);
+    await this.assertLeaveBalanceEdit(user);
     if (input.nextDate) {
       date(input.nextDate);
       if (input.nextDate <= today() || input.nextDate.endsWith('02-29'))
@@ -1384,7 +1425,7 @@ export class LeaveService {
     input: ResetBalanceDto,
     scheduledDate?: string,
   ) {
-    this.configureCredits(user);
+    await this.assertLeaveBalanceEdit(user);
     if (!input.reason.trim())
       throw new BadRequestException('A reset reason is required.');
     return this.db.transaction(async (m) => {
@@ -1525,7 +1566,7 @@ export class LeaveService {
     }
   }
   async saveType(user: AuthUserContext, input: TypeDto, id?: string) {
-    this.configure(user);
+    await this.assertLeaveSettingsEdit(user);
     date(input.effectiveFrom);
     halfUnits(input.annualDays, true);
     if (!input.name.trim())
@@ -1542,7 +1583,8 @@ export class LeaveService {
         'SIL requires explicit HR eligibility assignments.',
       );
     const scopes = await this.scope(user);
-    const globalPolicyAccess = this.canEditGlobalPolicies(user);
+    const globalPolicyAccess =
+      await this.globalPolicyEditCapability(user);
     const globalScopeAccess = this.canChangePolicyScope(user);
     if (
       input.branchId
@@ -1663,7 +1705,7 @@ export class LeaveService {
       });
   }
   async assign(user: AuthUserContext, input: AssignmentDto) {
-    this.configure(user);
+    await this.assertLeaveSettingsEdit(user);
     if (!input.reason.trim())
       throw new BadRequestException('An eligibility reason is required.');
     return this.db.transaction(async (m) => {
@@ -1703,7 +1745,7 @@ export class LeaveService {
     });
   }
   async allocate(user: AuthUserContext, input: AllocateDto) {
-    this.configure(user);
+    await this.assertLeaveSettingsEdit(user);
     year(input.year);
     if (!input.reason.trim())
       throw new BadRequestException('An allocation reason is required.');
