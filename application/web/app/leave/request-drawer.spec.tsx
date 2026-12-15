@@ -37,6 +37,8 @@ const context = {
   ownEmployee: { id: "e-1", name: "Test Employee", branchId: "b-1" },
   canReview: false,
   canConfigure: false,
+  canEditGlobalPolicies: false,
+  canAdjustCredits: false,
   globalScope: false,
   branches: [],
   employees: [],

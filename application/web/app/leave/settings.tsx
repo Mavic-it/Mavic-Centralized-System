@@ -77,6 +77,10 @@ export function Settings({
         return b.effectiveFrom.localeCompare(a.effectiveFrom);
       return a.name.localeCompare(b.name);
     });
+  const canEditPolicy = (type: LeaveType) =>
+    type.policy.branchId
+      ? context.branches.some((branch) => branch.id === type.policy.branchId)
+      : context.canEditGlobalPolicies;
   return (
     <>
       <section className={css.panel}>
@@ -198,12 +202,12 @@ export function Settings({
                       </span>
                     </td>
                     <td>
-                      {context.globalScope ||
-                      (t.policy.branchId &&
-                        context.branches.some(
-                          (b) => b.id === t.policy.branchId,
-                        )) ? (
-                        <Button variant="outline" onClick={() => setEditing(t)}>
+                      {canEditPolicy(t) ? (
+                        <Button
+                          variant="outline"
+                          aria-label={`Edit ${t.name} leave policy`}
+                          onClick={() => setEditing(t)}
+                        >
                           Edit
                         </Button>
                       ) : (
@@ -381,6 +385,14 @@ function TypeEditor({
           if (!action.isPending) action.mutate();
         }}
       >
+        {!value.policy.branchId && context.canEditGlobalPolicies && (
+          <p className={css.notice}>
+            This policy applies across every active branch in every company.
+            Saving changes creates a new version.
+            {!context.globalScope &&
+              " Its system-wide scope cannot be changed with your current branch access."}
+          </p>
+        )}
         <fieldset
           className={css.form}
           disabled={action.isPending}
@@ -508,9 +520,19 @@ function TypeEditor({
               Applicable branch
               <select
                 value={draft.policy.branchId ?? ""}
+                disabled={
+                  action.isPending ||
+                  (!context.globalScope && value.policy.branchId === null)
+                }
                 onChange={(e) => set("branchId", e.target.value || null)}
               >
-                {context.globalScope && <option value="">All branches</option>}
+                {context.globalScope ? (
+                  <option value="">All branches</option>
+                ) : (
+                  value.policy.branchId === null && (
+                    <option value="">All branches (system-wide)</option>
+                  )
+                )}
                 {context.branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}

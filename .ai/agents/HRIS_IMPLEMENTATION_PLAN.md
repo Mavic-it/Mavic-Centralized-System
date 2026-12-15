@@ -2,6 +2,8 @@
 
 > Current scope override - 2026-10-22: The latest user request explicitly reintroduces My Leave and Leave Management using `.ai/agents/MSPACES_LEAVE_MANAGEMENT_CODEX.md`. Implement only the simple leave slice: one approval step, employee portal, four management pages, versioned policies, immutable credits and minimal DTR integration. Main HRIS Phase 1 remains active; later phases are not started. Prior removal and leave implementations are historical. See `docs/LEAVE_V1_IMPLEMENTATION_HANDOVER.md` (or `LEAVE_V1_IMPLEMENTATION_HANDOVER.md` from docs).
 
+> Leave policy access update - 2026-12-15: authorized HR Admins and Branch Managers with scoped or global leave-settings access may edit existing system-wide policy values, which affect every active branch across all companies. Their data access remains branch-scoped. Creating a system-wide type or changing a policy's branch scope still requires all-branch access; explicit module Deny/View overrides remain effective.
+
 # MASTER PROMPT — MSPACES CENTRALIZED HRIS SYSTEM
 
 ## ROLE

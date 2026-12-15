@@ -4,6 +4,8 @@ import type {
   RoleName,
 } from '../../security/authorization/authorization.service.js';
 
+export type LeaveSettingsAccess = 'NONE' | 'SCOPED' | 'GLOBAL';
+
 export type AuthUserContext = {
   userId: string;
   email: string;
@@ -12,6 +14,7 @@ export type AuthUserContext = {
   branchIds?: string[];
   allBranches?: boolean;
   scope?: PermissionScope;
+  leaveSettingsAccess?: LeaveSettingsAccess;
   expiresAt?: string;
   mustChangePassword?: boolean;
   moduleAccessKey?: string;

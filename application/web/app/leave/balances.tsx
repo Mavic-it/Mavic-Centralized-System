@@ -277,7 +277,7 @@ export function Balances({
         <EmployeeBalanceDrawer
           employee={employee}
           year={filters.year}
-          canConfigure={context.canConfigure}
+          canAdjustCredits={context.canAdjustCredits}
           onClose={() => setSelected(null)}
           onHistory={(b) => setLedger(key(b))}
           onAdjust={(b) => setAdjust(key(b))}
@@ -301,7 +301,7 @@ export function Balances({
 export function EmployeeBalanceDrawer({
   employee,
   year,
-  canConfigure,
+  canAdjustCredits,
   onClose,
   onHistory,
   onAdjust,
@@ -309,7 +309,7 @@ export function EmployeeBalanceDrawer({
 }: {
   employee: EmployeeBalances | undefined;
   year: string;
-  canConfigure: boolean;
+  canAdjustCredits: boolean;
   onClose: () => void;
   onHistory: (b: Balance) => void;
   onAdjust: (b: Balance) => void;
@@ -398,12 +398,12 @@ export function EmployeeBalanceDrawer({
                   <Button variant="outline" onClick={() => onHistory(b)}>
                     View history
                   </Button>
-                  {canConfigure && (
+                  {canAdjustCredits && (
                     <Button variant="outline" onClick={() => onAdjust(b)}>
                       Adjust credits
                     </Button>
                   )}
-                  {canConfigure && onReset && (
+                  {canAdjustCredits && onReset && (
                     <Button variant="outline" onClick={() => onReset(b)}>
                       Reset settings
                     </Button>

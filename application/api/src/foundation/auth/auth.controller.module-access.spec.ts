@@ -4,8 +4,8 @@ import type { AuthenticatedRequest } from './auth.context.js';
 import type { AuthService } from './auth.service.js';
 import { AuthController } from './auth.controller.js';
 
-const request = (role: 'EMPLOYEE' | 'IT_ADMIN'): AuthenticatedRequest => ({
-  user: { userId:'user-1', email:'user@example.test', role, branchId:'makati' },
+const request = (role: 'EMPLOYEE' | 'IT_ADMIN' | 'HR_ADMIN' | 'BRANCH_MANAGER', leaveSettingsAccess?: 'NONE' | 'SCOPED' | 'GLOBAL'): AuthenticatedRequest => ({
+  user: { userId:'user-1', email:'user@example.test', role, branchId:'makati', leaveSettingsAccess },
 }) as AuthenticatedRequest;
 
 describe('session module access projection', () => {
@@ -27,5 +27,27 @@ describe('session module access projection', () => {
     expect(employee.grantedPermissionKeys).toContain('operations.reservations');
     const it = await controller.currentUser(request('IT_ADMIN'));
     expect(it.grantedPermissionKeys).toContain('system.users');
+  });
+
+  it('projects equal settings defaults and respects explicit denies for both operational roles', async () => {
+    const controller = new AuthController({} as AuthService, { query: async (sql: string) =>
+      sql.includes('user_module_permissions') ? [] : [],
+    } as unknown as DataSource);
+
+    for (const role of ['HR_ADMIN', 'BRANCH_MANAGER'] as const) {
+      const session = await controller.currentUser(request(role, 'SCOPED'));
+      expect(session.editPermissionKeys).toContain('hr.leave.settings');
+      expect(session.deniedPermissionKeys).toContain('system.users');
+    }
+
+    const deniedController = new AuthController({} as AuthService, {
+      query: async () => [{ permissionKey: 'hr.leave.settings', effect: 'DENY' }],
+    } as unknown as DataSource);
+    for (const role of ['HR_ADMIN', 'BRANCH_MANAGER'] as const) {
+      const explicitlyDenied = await deniedController.currentUser(
+        request(role, 'GLOBAL'),
+      );
+      expect(explicitlyDenied.deniedPermissionKeys).toContain('hr.leave.settings');
+    }
   });
 });

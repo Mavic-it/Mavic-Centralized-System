@@ -43,6 +43,7 @@ describe('automatic database branch scope', () => {
     expect(payload.branchIds).not.toContain(other.id);
     expect(payload.scope).toBe('BRANCH');
     expect(payload.allBranches).toBe(true);
+    expect(payload.leaveSettingsAccess).toBe('SCOPED');
     expect((await auth.validateSession(token)).payload?.branchIds).toBeUndefined();
   });
 
@@ -65,6 +66,28 @@ describe('automatic database branch scope', () => {
     expect(all.branchIds).toContain(other.id);
     expect(all.branchIds).not.toContain(inactive.id);
     expect(all.scope).toBe('BRANCH');
+    expect(all.leaveSettingsAccess).toBe('GLOBAL');
+  });
+
+  it('limits global-policy access when an all-branch assignment lacks system-wide company access', async () => {
+    const { auth, branches, user, other, login } = await setup('BRANCH_MANAGER');
+    await branches.saveAdminBranchAccess(user.id, { mode: 'ALL', branchIds: [] }, 'actor');
+    branches.limitToCompanyMembership = async (_userId, accessible) =>
+      accessible.filter((branch) => branch.id !== other.id);
+
+    const payload = (await auth.validateWorkspaceSession(await login())).payload!;
+
+    expect(payload.branchIds).not.toContain(other.id);
+    expect(payload.leaveSettingsAccess).toBe('SCOPED');
+  });
+
+  it('grants global leave settings to an all-branch HR Admin with access to every active branch', async () => {
+    const { auth, branches, user, login } = await setup('HR_ADMIN');
+    await branches.saveAdminBranchAccess(user.id, { mode: 'ALL', branchIds: [] }, 'actor');
+
+    const payload = (await auth.validateWorkspaceSession(await login())).payload!;
+
+    expect(payload.leaveSettingsAccess).toBe('GLOBAL');
   });
 
   it('uses the complete database assignment for an old selected-branch session', async () => {
@@ -109,6 +132,15 @@ describe('automatic database branch scope', () => {
     expect(() => new DtrService({} as DataSource).requireManager(actor, other.id, 'IMPORT')).toThrow();
     expect(await new LeaveService({} as DataSource).scope(actor, second.id)).toEqual([second.id]);
     await expect(new LeaveService({} as DataSource).scope(actor, other.id)).rejects.toThrow();
+    expect(
+      await new LeaveService({} as DataSource).scope({
+        ...actor,
+        role: 'SUPER_ADMIN',
+        branchIds: [first.id],
+        allBranches: true,
+        scope: 'ALL',
+      }),
+    ).toEqual([first.id]);
     expect(await new EmployeeController(new EmployeeService(), users).list(request, second.id)).toEqual([]);
     await expect(new EmployeeController(new EmployeeService(), users).list(request, other.id)).rejects.toThrow();
   });

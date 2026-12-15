@@ -162,6 +162,66 @@ describe('MSPACES auth guard', () => {
     await expect(guard.canActivate(createContext({user:itAdmin,path:'/leave/me/context',method:'GET'}) as any)).resolves.toBe(true);
     await expect(guard.canActivate(createContext({user:itAdmin,path:'/leave/context',method:'GET'}) as any)).rejects.toThrow('Insufficient permission');
   });
+  it.each([
+    ['POST', '/leave/types'],
+    ['PATCH', '/leave/types/9c069548-1a67-4084-8b64-995d5879b304'],
+    ['POST', '/leave/assignments'],
+    ['POST', '/leave/allocate'],
+  ] as const)('allows an assigned all-branch manager to edit leave settings at %s %s', async (method, path) => {
+    const reflector = new Reflector();
+    reflector.getAllAndOverride = (() => undefined) as any;
+    const guard = new AuthGuard(
+      reflector,
+      new AuthorizationService(),
+      { query: async () => [] } as unknown as DataSource,
+    );
+    const manager = {
+      userId: 'manager',
+      email: 'manager@example.test',
+      role: 'BRANCH_MANAGER' as const,
+      branchId: 'branch-1',
+      branchIds: ['branch-1', 'branch-2'],
+      leaveSettingsAccess: 'SCOPED' as const,
+    };
+    const request = { user: manager, path, method };
+
+    await expect(guard.canActivate(createContext(request) as any)).resolves.toBe(true);
+    expect(request.user).toMatchObject({
+      moduleAccessKey: 'hr.leave.settings',
+      moduleAccessMode: 'EDIT',
+    });
+  });
+  it.each([
+    ['HR_ADMIN', 'GLOBAL', 'DENY', 'Module access denied'],
+    ['HR_ADMIN', 'GLOBAL', 'VIEW', 'View-only module access'],
+    ['BRANCH_MANAGER', 'SCOPED', 'DENY', 'Module access denied'],
+    ['BRANCH_MANAGER', 'SCOPED', 'VIEW', 'View-only module access'],
+  ] as const)('honors explicit leave-settings %s overrides for %s sessions', async (role, leaveSettingsAccess, effect, error) => {
+    const reflector = new Reflector();
+    reflector.getAllAndOverride = (() => undefined) as any;
+    const guard = new AuthGuard(
+      reflector,
+      new AuthorizationService(),
+      {
+        query: async () => [
+          { permission_key: 'hr.leave.settings', effect },
+        ],
+      } as unknown as DataSource,
+    );
+    const user = {
+      userId: 'leave-admin',
+      email: 'leave-admin@example.test',
+      role,
+      branchId: 'branch-1',
+      leaveSettingsAccess,
+    };
+
+    await expect(
+      guard.canActivate(
+        createContext({ user, path: '/leave/assignments', method: 'POST' }) as any,
+      ),
+    ).rejects.toThrow(error);
+  });
   it.each(['', '/document'])('allows owned leave detail%s through personal leave while denying other records', async (suffix) => {
     const reflector = new Reflector();
     reflector.getAllAndOverride = (() => undefined) as any;

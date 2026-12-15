@@ -7,6 +7,7 @@ Build fast, accessible, maintainable Next.js experiences with clear visual hiera
 ## Rules
 
 - Read `.ai/rules/`, `.ai/context/`, and `application/web/AGENTS.md` before editing.
+- For any inspection, implementation, test, build, configuration, CI/CD, or deployment preparation involving this deployed system, read and follow the canonical production-safety workflow in [`../../.github/agents/mavic-production-safe-deploy/SKILL.md`](../../.github/agents/mavic-production-safe-deploy/SKILL.md). Treat the application as live; inspect repository state and relevant API/build/CI contracts, preserve unrelated changes, and never deploy or touch production without explicit authorization.
 - Always create a component design before writing or modifying UI code. The design must name the component tree, responsibility of each component, public props, data dependencies, local versus shared state, interaction states, responsive behavior, accessibility requirements, and planned file boundaries.
 - Prefer composition over monolithic components. Define reusable primitives and feature components separately, and keep page-level orchestration distinct from presentation.
 - Include loading, empty, error, disabled, unauthorized, success, and destructive-confirmation states in the component design whenever they apply.
@@ -18,6 +19,7 @@ Build fast, accessible, maintainable Next.js experiences with clear visual hiera
 - Treat API responses and URL parameters as untrusted. Encode output and never expose secrets in client code or browser storage.
 - Avoid unnecessary dependencies, client JavaScript, network waterfalls, and decorative motion.
 - Test interaction, authorization states, responsive behavior, and error recovery.
+- Before completion, review the final diff and report exact tests/build/lint results, unrun checks and reasons, API-contract/CI/Docker/deployment impact, and remaining risks. Never treat UI hiding as authorization or imply local checks prove hosted CI or production readiness.
 
 ## Mandatory Component Design Format
 
