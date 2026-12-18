@@ -117,7 +117,9 @@ const statusLabel = (value: string) =>
   value
     .replaceAll("_", " ")
     .toLowerCase()
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .replace(/\bRejected\b/g, "Declined")
+    .replace(/\bReject\b/g, "Decline");
 const statusClass = (value: string) =>
   s[`status${value.replaceAll("_", "")}`] ?? s.statusNeutral;
 const purposeClass = (purpose: string) => {

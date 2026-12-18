@@ -221,7 +221,7 @@ function PasswordResetQueueContent() {
   ) {
     if (busy || loading || loadError) return;
     if (action === "reject" && !rejectReason.trim()) {
-      setError("Add a reason before rejecting this request.");
+      setError("Add a reason before declining this request.");
       return;
     }
     setBusy(true);
@@ -233,7 +233,7 @@ function PasswordResetQueueContent() {
           action === "approve"
             ? "Approve password reset?"
             : action === "reject"
-              ? "Reject password reset?"
+              ? "Decline password reset request?"
               : "Issue temporary password?",
         description:
           action === "issue-temporary-password"
@@ -243,7 +243,7 @@ function PasswordResetQueueContent() {
           action === "approve"
             ? "Approve request"
             : action === "reject"
-              ? "Reject request"
+              ? "Decline request"
               : "Generate & email",
         tone: action === "reject" ? "danger" : "default",
       });
@@ -274,7 +274,7 @@ function PasswordResetQueueContent() {
           ? `Email accepted by the provider for ${result.email}. Inbox delivery is not confirmed.`
           : action === "approve"
             ? "Request approved. A temporary password can now be issued."
-            : "Request rejected.",
+            : "Request declined.",
       );
       setRejecting(false);
       setRejectReason("");
@@ -387,7 +387,7 @@ function PasswordResetQueueContent() {
               <option value="PENDING">Pending</option>
               <option value="APPROVED">Approved</option>
               <option value="COMPLETED">Completed</option>
-              <option value="REJECTED">Rejected</option>
+              <option value="REJECTED">Declined</option>
               <option value="EXPIRED">Expired credentials</option>
               <option value="ALL">All requests</option>
             </select>
@@ -681,11 +681,11 @@ function PasswordResetQueueContent() {
                 ))}
                 {selected.status === "REJECTED" && (
                   <li className={styles.stageRejected}>
-                    <strong>Request rejected</strong>
+                    <strong>Request declined</strong>
                     <p>{dateTime(selected.reviewedAt)}</p>
                     <p>
                       {selected.rejectionReason ||
-                        "No rejection reason recorded."}
+                        "No reason for declining recorded."}
                     </p>
                   </li>
                 )}
@@ -723,7 +723,7 @@ function PasswordResetQueueContent() {
                 }}
               >
                 <label htmlFor="reset-rejection-reason">
-                  <FieldLabel required={true}>Reason for rejection</FieldLabel>
+                  <FieldLabel required={true}>Reason for declining</FieldLabel>
                 </label>
                 <textarea
                   id="reset-rejection-reason"
@@ -754,7 +754,7 @@ function PasswordResetQueueContent() {
                       !rejectReason.trim()
                     }
                   >
-                    Confirm rejection
+                    Confirm decline
                   </button>
                 </div>
               </FormLayout>
@@ -779,7 +779,7 @@ function PasswordResetQueueContent() {
                       setError("");
                     }}
                   >
-                    Reject request
+                    Decline request
                   </button>
                 )}
                 {["PENDING", "VERIFIED"].includes(selected.status) && (

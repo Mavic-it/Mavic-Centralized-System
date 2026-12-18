@@ -269,7 +269,7 @@ function Requests({
             >
               <option value="">All statuses</option>
               {["PENDING", "APPROVED", "REJECTED", "CANCELLED"].map((s) => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>{s === "REJECTED" ? "Declined" : s.charAt(0) + s.slice(1).toLowerCase()}</option>
               ))}
             </select>
           </label>

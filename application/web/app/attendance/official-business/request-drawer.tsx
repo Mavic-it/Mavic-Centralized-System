@@ -171,7 +171,7 @@ export function ObRequestDrawer({
                         disabled={!comment.trim() || action.isPending}
                         onClick={() => void decide("REJECT")}
                       >
-                        Reject
+                        Decline
                       </Button>
                     </>
                   )}

@@ -504,7 +504,7 @@ export function PaymentWorkspace() {
                     </p>
                     {s.rejectionReason && (
                       <p className="notice">
-                        {s.rejectionReason} You may submit corrected proof while
+                        Reason for declining: {s.rejectionReason} You may submit corrected proof while
                         the hold remains active.
                       </p>
                     )}

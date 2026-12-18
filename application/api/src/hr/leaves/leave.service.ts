@@ -658,7 +658,7 @@ export class LeaveService {
   ) {
     this.management(user);
     if (action === 'REJECTED' && !comment.trim())
-      throw new BadRequestException('A reason is required for rejection.');
+      throw new BadRequestException('A reason for declining is required.');
     return this.withNotices(async (m, notify) => {
       const [lookup] = await m.query<
         Array<{ employee_id: string; branch_id: string }>
@@ -675,7 +675,7 @@ export class LeaveService {
       const selfApproval = own?.id === r.employeeId;
       if (selfApproval && action !== 'APPROVED')
         throw new ForbiddenException(
-          'Cancel your own request instead of rejecting it.',
+          'Cancel your own request instead of declining it.',
         );
       if (r.status === action && r.decidedBy === user.userId) return r;
       if (r.status !== 'PENDING')

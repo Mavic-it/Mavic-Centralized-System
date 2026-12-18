@@ -16,7 +16,7 @@ export const sources: Partial<Record<AnalyticsCategory, Source>> = {
   },
   reservations: {
     countLabel: 'Reservations', attentionLabel: 'Pending reservations',
-    description: 'Reservations starting within the selected Manila dates, including cancelled, rejected and no-show records.',
+    description: 'Reservations starting within the selected Manila dates, including cancelled, declined and no-show records.',
     sql: `SELECT r.branch_id,r.status,(r.start_date_time AT TIME ZONE 'Asia/Manila')::date AS event_date,0::numeric AS amount,
       CASE WHEN r.status='PENDING' THEN 1 ELSE 0 END AS attention FROM reservations r
       WHERE r.start_date_time >= ($2::date::timestamp AT TIME ZONE 'Asia/Manila') AND r.start_date_time < (($3::date+1)::timestamp AT TIME ZONE 'Asia/Manila')`,

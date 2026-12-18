@@ -145,10 +145,10 @@ describe('Existing notification delivery uses shared HTML and text', () => {
       );
       const mail = mailer.sendMail.mock.calls[0][0];
       expect(mail.subject).toBe(
-        `[Mspaces] Leave Request ${{ PENDING: 'Submitted', APPROVED: 'Approved', REJECTED: 'Rejected', CANCELLED: 'Canceled' }[status]}`,
+        `[Mspaces] Leave Request ${{ PENDING: 'Submitted', APPROVED: 'Approved', REJECTED: 'Declined', CANCELLED: 'Canceled' }[status]}`,
       );
       expect(mail.html).toContain(`Current status`);
-      expect(mail.text).toContain(status);
+      expect(mail.text).toContain(status === 'REJECTED' ? 'Declined' : status);
       expect(mail.text).toContain('requestId=reference%20%26%20value');
       expect(mail.html).toContain('View leave request');
     },
