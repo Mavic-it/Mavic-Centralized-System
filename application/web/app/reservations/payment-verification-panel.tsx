@@ -550,7 +550,7 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
               </p>
             )}
             {detail.rejectionReason && (
-              <p className={`${s.error} ${s.reconciliationNotice}`} role="alert">{detail.rejectionReason}</p>
+              <p className={`${s.error} ${s.reconciliationNotice}`} role="alert">Reason for declining: {detail.rejectionReason}</p>
             )}
             <section className={s.reviewCard} aria-labelledby="payment-history-title">
               <h3 id="payment-history-title">Verification history</h3>
@@ -576,7 +576,7 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
               <>
                 {[
                   ["verify", "Verify payment"],
-                  ["reject", "Reject payment"],
+                  ["reject", "Decline payment"],
                   ["request-resubmission", "Request resubmission"],
                 ].map(([value, text]) => (
                   <button

@@ -985,11 +985,28 @@
 }
 
 .employeeEditorTabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
   margin-bottom: 16px;
-  overflow-x: auto;
+  overflow: visible;
+}
+
+.employeeEditorFrame {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.employeeEditorScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .employeeEditorTab {

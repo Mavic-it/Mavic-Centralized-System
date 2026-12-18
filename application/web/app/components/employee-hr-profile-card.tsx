@@ -209,6 +209,7 @@ export default function EmployeeHrProfileCard({
             .filter(Boolean)
             .join(" ")}
           id={editorMode ? `employee-hr-profile-form-${employeeId}` : undefined}
+          data-form-scroll={editorMode ? "contained" : undefined}
           onSubmit={saveProfile}
         >
           <fieldset className={styles.fieldGroup}>

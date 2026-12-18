@@ -91,6 +91,10 @@
 .accessToggle:has(input:disabled) { opacity: .55; cursor: wait; }
 .formHeader { padding: 23px 26px; border-bottom: 1px solid var(--ws-border); background: var(--ws-brand-soft); }
 .formBody { padding: 24px 26px; }
+.createDrawer { color: var(--ws-text); }
+.drawerForm { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.drawerFormBody { flex: 1; min-height: 0; overflow-y: auto; }
+.drawerFormActions { flex: 0 0 auto; margin: 0; background: var(--ws-surface); }
 .formBody h3 { margin: 0 0 13px; font-size: .95rem; }
 .formBody h3:not(:first-child) { margin-top: 26px; padding-top: 21px; border-top: 1px solid var(--ws-border); }
 .fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 15px; }

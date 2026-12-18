@@ -77,7 +77,7 @@ export function RequestDrawer({
               ? "Approve your own leave request?"
               : "Approve this leave request?"
             : kind === "reject"
-              ? "Reject this leave request?"
+              ? "Decline this leave request?"
               : "Cancel this leave request?",
         description:
           kind === "approve"
@@ -90,14 +90,14 @@ export function RequestDrawer({
               ? r?.status === "APPROVED"
                 ? "An authorized reviewer must approve this cancellation. Your approved leave stays in place while you wait."
                 : "The pending request is cancelled and its reserved credits are released."
-              : "The employee will see your rejection reason.",
+              : "The employee will see your reason for declining.",
         confirmLabel:
           kind === "approve"
             ? own
               ? "Approve my request"
               : "Approve request"
             : kind === "reject"
-              ? "Reject request"
+              ? "Decline request"
               : r?.status === "APPROVED"
                 ? "Request cancellation"
                 : "Cancel request",
@@ -410,7 +410,7 @@ export function RequestDrawer({
                             ? "You may approve your own request as an authorized manager. Self-approval is explicitly recorded in history. Cancellation requires a reason."
                             : r.status === "APPROVED" && canCancel
                               ? "Cancellation of approved leave requires a reviewer decision."
-                              : "Approval is final in one step. Rejection and cancellation require a reason."}
+                              : "Approval is final in one step. Declining and cancellation require a reason."}
                   </small>
                 </div>
               )}
@@ -434,7 +434,7 @@ export function RequestDrawer({
               {decisionKind &&
                 (decisionKind === "reject" || decisionKind === "cancel") && (
                   <p className={css.muted} role="status">
-                    Comment is required to {decisionKind} this request.
+                    A reason is required to {decisionKind === "reject" ? "decline" : decisionKind} this request.
                   </p>
                 )}
             </div>
@@ -514,7 +514,7 @@ export function RequestDrawer({
                 disabled={!comment.trim() || action.isPending}
                 onClick={() => void decide("reject")}
               >
-                Reject
+                Decline
               </Button>
             )}
             <Button

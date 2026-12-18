@@ -94,9 +94,9 @@ export class PasswordManagementService {
   }
 
   async reject(actor: AuthUserContext, id: string, reason: string) {
-    if (!reason.trim() || reason.length > 500) throw new BadRequestException('A rejection reason is required.');
+    if (!reason.trim() || reason.length > 500) throw new BadRequestException('A reason for declining is required.');
     return this.updateRequest(actor, id, async (manager, row) => {
-      if (!['PENDING','VERIFIED','APPROVED'].includes(row.status)) throw new BadRequestException('This request can no longer be rejected.');
+      if (!['PENDING','VERIFIED','APPROVED'].includes(row.status)) throw new BadRequestException('This request can no longer be declined.');
       await manager.query(`UPDATE password_reset_requests SET status='REJECTED',rejected_at=now(),rejection_reason=$2,reviewed_at=now(),reviewed_by=$3,updated_at=now() WHERE id=$1`, [id, reason.trim(), actor.userId]);
       await this.audit(manager, actor.userId, id, 'PASSWORD_RESET_REJECTED', { reason: reason.trim() });
       return { ok: true, status: 'REJECTED' };

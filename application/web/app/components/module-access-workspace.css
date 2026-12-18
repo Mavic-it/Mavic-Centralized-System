@@ -136,3 +136,13 @@
   .module-access-summary button { align-items: center; padding: 7px 4px; }
   .module-access-actions button { min-width: 0; padding: 7px 2px; font-size: calc(10px * var(--app-text-scale, 1)); }
 }
+
+@media (min-width: 1051px) {
+  .account-panel {
+    position: sticky;
+    top: 84px;
+    box-sizing: border-box;
+    max-height: calc(100dvh - 84px);
+    overflow-y: auto;
+  }
+}

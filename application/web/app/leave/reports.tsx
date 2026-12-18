@@ -125,7 +125,7 @@ export function Reports({
             items={[
               { label: "Pending requests", value: count("PENDING") },
               { label: "Approved requests", value: count("APPROVED") },
-              { label: "Rejected requests", value: count("REJECTED") },
+              { label: "Declined requests", value: count("REJECTED") },
               { label: "Used paid leave days", value: used },
               { label: "Available leave days", value: available },
             ]}

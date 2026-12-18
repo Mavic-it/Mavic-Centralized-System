@@ -1139,10 +1139,12 @@ function AttendanceContent() {
                                   Review pending
                                 </button>
                               ) : record.overtimeApprovalStatus ? (
-                                record.overtimeApprovalStatus.replaceAll(
-                                  "_",
-                                  " ",
-                                )
+                                record.overtimeApprovalStatus === "REJECTED"
+                                  ? "Declined"
+                                  : record.overtimeApprovalStatus.replaceAll(
+                                      "_",
+                                      " ",
+                                    )
                               ) : (
                                 "Not requested"
                               )}
@@ -1356,7 +1358,7 @@ function AttendanceContent() {
                           }}
                           type="button"
                         >
-                          Reject overtime
+                          Decline overtime
                         </button>
                       </FormLayout>
                     );

@@ -1580,6 +1580,8 @@ function EmployeeProfileContent({
               type="button"
             />
           </div>
+          <div className={styles.employeeEditorFrame}>
+          <div className={styles.employeeEditorScroll}>
           <nav
             aria-label="Employee record sections"
             className={styles.employeeEditorTabs}
@@ -1642,6 +1644,7 @@ function EmployeeProfileContent({
           </nav>
           <FormLayout
             className={styles.accountForm}
+            data-form-scroll="contained"
             hidden={employeeEditorSection !== "employee"}
             id="employee-editor-details-form"
             aria-labelledby="employee-editor-details-tab"
@@ -1846,6 +1849,8 @@ function EmployeeProfileContent({
               />
             </div>
           )}
+          </div>
+          </div>
           <div
             className={`${styles.modalActions} ${styles.employeeEditorActions}`}
           >

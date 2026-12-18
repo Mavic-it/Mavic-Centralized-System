@@ -834,7 +834,7 @@ export function DtrImport({
                 disabled={busy}
                 onChange={(event) => setOverlap(event.target.value)}
               >
-                <option value="REJECT">Reject existing employee-days</option>
+                <option value="REJECT">Keep existing employee-days (skip incoming rows)</option>
                 <option value="REPLACE">
                   Replace unlocked imported rows with audit history
                 </option>

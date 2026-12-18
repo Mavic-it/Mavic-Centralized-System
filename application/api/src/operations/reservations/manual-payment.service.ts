@@ -578,7 +578,7 @@ export class ManualPaymentService {
           !['CANCELLED', 'REJECTED'].includes(String(r.status))
         )
           throw new ConflictException(
-            'Only verified payments on cancelled or rejected bookings can be refunded.',
+            'Only verified payments on cancelled or declined bookings can be refunded.',
           );
         if (!d.independentlyChecked || !d.refundReference)
           throw new BadRequestException(
@@ -636,7 +636,7 @@ export class ManualPaymentService {
           String(r.id),
           'PAYMENT_REFUNDED',
           `${id}:refunded`,
-          'Staff independently confirmed that the refund was completed. Your booking remains cancelled or rejected.',
+          'Staff independently confirmed that the refund was completed. Your booking remains cancelled or declined.',
         );
         return { status: 'REFUNDED', reservationStatus: r.status };
       }
@@ -772,7 +772,7 @@ export class ManualPaymentService {
       const message =
         action === 'verify'
           ? `Staff verified your payment. ${expired || !['PENDING', 'CONFIRMED'].includes(status) ? 'Your booking requires staff reconciliation; payment verification does not restore an expired or cancelled booking.' : status === 'CONFIRMED' ? 'Your reservation is confirmed.' : 'More payment is required before your booking can be confirmed.'}`
-          : `Payment ${action === 'reject' ? 'rejected' : 'resubmission requested'}: ${d.notes}. Use your private booking link to submit corrected proof before the hold expires.`;
+          : `Payment ${action === 'reject' ? 'declined' : 'resubmission requested'}: ${d.notes}. Use your private booking link to submit corrected proof before the hold expires.`;
       await this.mail(
         m,
         String(r.id),

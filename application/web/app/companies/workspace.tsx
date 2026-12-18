@@ -3,11 +3,13 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Building2, Plus } from "lucide-react";
+import { ArrowRight, Building2, Plus, X } from "lucide-react";
 import { RealtimeQueryProvider } from "../components/realtime-query-provider";
 import { LoadingList, LoadingRegion } from "../components/content-loading";
+import { IconActionButton } from "../components/icon-action-button";
 import { Skeleton } from "../components/loading-ui";
 import { PageHeader, PageHeading } from "../components/page-heading";
+import { Modal } from "../components/ui/modal";
 import { notifyError, notifySuccess } from "../lib/notifications";
 import theme from "../components/ui/workspace-theme.module.css";
 import { companyApi, fetchCompanies, type Company, type CompanyModule } from "./company-api";
@@ -41,7 +43,7 @@ function CompaniesContent() {
   const [form, setForm] = useState<CompanyInput>(blank);
   const formHeadingRef = useRef<HTMLHeadingElement>(null);
   const companies = useQuery({ queryKey: ["companies", search, status, page], queryFn: () => fetchCompanies(search, status, page) });
-  const selected = creating ? null : companies.data?.items.find(company => company.id === selectedChoice?.id) ?? selectedChoice ?? companies.data?.items[0] ?? null;
+  const selected = companies.data?.items.find(company => company.id === selectedChoice?.id) ?? selectedChoice ?? companies.data?.items[0] ?? null;
   const modules = useQuery({ queryKey: ["companies", selected?.id, moduleBranchId, "modules"], queryFn: () => companyApi<CompanyModule[]>(`/${selected!.id}/modules${moduleBranchId ? `?branchId=${encodeURIComponent(moduleBranchId)}` : ""}`), enabled: Boolean(selected) });
   const branches = useQuery({ queryKey: ["companies", selected?.id, "branches"], queryFn: async () => {
     const items: Array<{id:string;name:string;status:string}> = [];
@@ -106,13 +108,32 @@ function CompaniesContent() {
     onSuccess: async company => { setSelected(company); await refresh(); notifySuccess("Company status updated."); },
     onError: (error: Error) => notifyError(error.message),
   });
-  const beginCreate = () => { setSelected(null); setModuleBranchId(""); setActiveSection("overview"); setEditing(false); setCreating(true); setForm(blank); };
+  const beginCreate = () => { setModuleBranchId(""); setActiveSection("overview"); setEditing(false); setCreating(true); setForm(blank); };
   const beginEdit = (company: Company) => { setSelected(company); setEditing(true); setCreating(false); setForm({ name: company.name, code: company.code, businessType: company.businessType ?? "", description: company.description ?? "", email: company.email ?? "", phone: company.phone ?? "", address: company.address ?? "" }); };
   const showForm = editing || creating;
   useEffect(() => { if (showForm) formHeadingRef.current?.focus(); }, [showForm, editing]);
 
   const configurableModules = modules.data?.filter(module => module.configurable &&
     `${module.label} ${module.key} ${module.category}`.toLowerCase().includes(moduleSearch.trim().toLowerCase())) ?? [];
+
+  const renderCompanyFields = (inDrawer: boolean) => <div className={`${styles.formBody} ${inDrawer ? styles.drawerFormBody : ""}`}>
+      <h3>Company identity</h3><div className={styles.fields}>
+        <label>Company name <b aria-hidden="true">*</b><input required maxLength={200} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
+        <label>Company code <b aria-hidden="true">*</b><input required disabled={editing} maxLength={50} pattern="[A-Za-z0-9][A-Za-z0-9_-]+" value={form.code} onChange={event => setForm({ ...form, code: event.target.value.toUpperCase() })} /></label>
+        <label>Business type<input maxLength={120} value={form.businessType} onChange={event => setForm({ ...form, businessType: event.target.value })} /></label>
+        <label className={styles.full}>Description<textarea rows={2} maxLength={2000} value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} /></label>
+      </div>
+      <h3>Contact details</h3><div className={styles.fields}>
+        <label>Email<input type="email" maxLength={320} value={form.email} onChange={event => setForm({ ...form, email: event.target.value })} /></label>
+        <label>Phone<input maxLength={30} value={form.phone} onChange={event => setForm({ ...form, phone: event.target.value })} /></label>
+        <label className={styles.full}>Address<input maxLength={1000} value={form.address} onChange={event => setForm({ ...form, address: event.target.value })} /></label>
+      </div>
+    </div>;
+  const renderCompanyForm = () => <form className={styles.workspace} onSubmit={event => { event.preventDefault(); save.mutate(); }}>
+    <div className={styles.formHeader}><p className={styles.eyebrow}>EDIT COMPANY</p><h2 ref={formHeadingRef} tabIndex={-1}>Edit {selected?.name}</h2><p className={styles.muted}>Start with the company identity. Contact details can be added now or later.</p></div>
+    {renderCompanyFields(false)}
+    <div className={styles.formActions}><button type="submit" className={styles.primary} disabled={save.isPending}>{save.isPending ? "Saving…" : "Save changes"}</button><button type="button" onClick={() => { setEditing(false); setCreating(false); }}>Cancel</button></div>
+  </form>;
 
   return <section className={`${theme.scope} ${styles.page}`}>
     <PageHeader className={styles.header}>
@@ -135,23 +156,7 @@ function CompaniesContent() {
       </aside>
 
       <div className={styles.detail}>
-        {showForm ? <form className={styles.workspace} onSubmit={event => { event.preventDefault(); save.mutate(); }}>
-          <div className={styles.formHeader}><p className={styles.eyebrow}>{editing ? "EDIT COMPANY" : "NEW COMPANY"}</p><h2 ref={formHeadingRef} tabIndex={-1}>{editing ? `Edit ${selected?.name}` : "Create company"}</h2><p className={styles.muted}>Start with the company identity. Contact details can be added now or later.</p></div>
-          <div className={styles.formBody}>
-            <h3>Company identity</h3><div className={styles.fields}>
-              <label>Company name <b aria-hidden="true">*</b><input required maxLength={200} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
-              <label>Company code <b aria-hidden="true">*</b><input required disabled={editing} maxLength={50} pattern="[A-Za-z0-9][A-Za-z0-9_-]+" value={form.code} onChange={event => setForm({ ...form, code: event.target.value.toUpperCase() })} /></label>
-              <label>Business type<input maxLength={120} value={form.businessType} onChange={event => setForm({ ...form, businessType: event.target.value })} /></label>
-              <label className={styles.full}>Description<textarea rows={2} maxLength={2000} value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} /></label>
-            </div>
-            <h3>Contact details</h3><div className={styles.fields}>
-              <label>Email<input type="email" maxLength={320} value={form.email} onChange={event => setForm({ ...form, email: event.target.value })} /></label>
-              <label>Phone<input maxLength={30} value={form.phone} onChange={event => setForm({ ...form, phone: event.target.value })} /></label>
-              <label className={styles.full}>Address<input maxLength={1000} value={form.address} onChange={event => setForm({ ...form, address: event.target.value })} /></label>
-            </div>
-          </div>
-          <div className={styles.formActions}><button className={styles.primary} disabled={save.isPending}>{save.isPending ? "Saving…" : editing ? "Save changes" : "Create company"}</button><button type="button" onClick={() => { setEditing(false); setCreating(false); }}>Cancel</button></div>
-        </form> : selected ? <article className={styles.workspace}>
+        {editing ? renderCompanyForm() : selected ? <article className={styles.workspace}>
           <header className={styles.companyHero}>
             <div className={styles.heroIdentity}><span className={styles.heroIcon}><Building2 size={25} aria-hidden="true" /></span><div><p className={styles.eyebrow}>COMPANY WORKSPACE</p><h2>{selected.name}</h2><div className={styles.heroMeta}><span className={styles.code}>{selected.code}</span><span className={`${styles.status} ${selected.status === "ACTIVE" ? styles.statusActive : styles.statusInactive}`}>{selected.status === "ACTIVE" ? "Active" : "Inactive"}</span>{selected.businessType && <span>{selected.businessType}</span>}</div></div></div>
             <button type="button" onClick={() => beginEdit(selected)}>Edit details</button>
@@ -180,5 +185,6 @@ function CompaniesContent() {
         </article> : companies.isPending ? <LoadingRegion label="Loading company overview" className={styles.workspace}><div aria-hidden="true" className={styles.loadingDetail}><Skeleton /><Skeleton /><Skeleton /></div></LoadingRegion> : <div className={styles.workspace}><div className={styles.empty}><h2>Select a company</h2><p>Choose a company from the directory or create a new one.</p></div></div>}
       </div>
     </div>
+    {creating && <Modal aria-labelledby="create-company-title" busy={save.isPending} className={styles.createDrawer} onClose={() => setCreating(false)} presentation="drawer"><form className={styles.drawerForm} data-form-layout="standard" data-form-scroll="contained" onSubmit={event => { event.preventDefault(); save.mutate(); }}><header data-drawer-header="" className={styles.formHeader}><div><p className={styles.eyebrow}>NEW COMPANY</p><h2 id="create-company-title" ref={formHeadingRef} tabIndex={-1}>Create company</h2><p className={styles.muted}>Start with the company identity. Contact details can be added now or later.</p></div><IconActionButton className="app-modal-close" disabled={save.isPending} icon={X} label="Close create company form" onClick={() => setCreating(false)} /></header>{renderCompanyFields(true)}<footer className={`${styles.formActions} ${styles.drawerFormActions}`}><button type="submit" className={styles.primary} disabled={save.isPending}>{save.isPending ? "Saving…" : "Create company"}</button><button type="button" disabled={save.isPending} onClick={() => setCreating(false)}>Cancel</button></footer></form></Modal>}
   </section>;
 }

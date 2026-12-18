@@ -174,7 +174,7 @@ export function Filters({
             <option value="">All statuses</option>
             {["PENDING", "APPROVED", "REJECTED", "CANCELLED"].map((s) => (
               <option key={s} value={s}>
-                {s.charAt(0) + s.slice(1).toLowerCase()}
+                {s === "REJECTED" ? "Declined" : s.charAt(0) + s.slice(1).toLowerCase()}
               </option>
             ))}
           </select>

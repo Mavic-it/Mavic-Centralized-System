@@ -81,7 +81,7 @@ export class EmailService {
     const titles: Record<string, string> = {
       PENDING: 'Leave Request Submitted',
       APPROVED: 'Leave Request Approved',
-      REJECTED: 'Leave Request Rejected',
+      REJECTED: 'Leave Request Declined',
       CANCELLED: 'Leave Request Canceled',
     };
     return this.send(
@@ -99,7 +99,9 @@ export class EmailService {
             'Open the secure portal for current request details. Leave reasons and supporting documents are available only in the authorized portal.',
           details: [
             ['Request reference', requestId],
-            ...(status ? [['Current status', status] as const] : []),
+            ...(status
+              ? [['Current status', status === 'REJECTED' ? 'Declined' : status] as const]
+              : []),
           ],
           action: {
             label: reviewers ? 'Review leave request' : 'View leave request',
@@ -221,7 +223,7 @@ export class EmailService {
     const copy:Record<ReservationEmailEvent,[string,string]>={
       PENDING:['Reservation pending approval','A new reservation is ready for your review.'],
       CONFIRMED:['Reservation confirmed','A reservation you created was confirmed.'],
-      REJECTED:['Reservation rejected','A reservation you created was rejected.'],
+      REJECTED:['Reservation declined','A reservation you created was declined.'],
       CANCELLED:['Reservation cancelled','A reservation you created was cancelled.'],
       CHECKED_IN:['Customer checked in','A customer has checked in for a reservation you created.'],
       COMPLETED:['Reservation completed','A reservation you created has been completed.'],
