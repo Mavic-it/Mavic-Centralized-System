@@ -207,6 +207,23 @@ svg {
   font-size: 11px;
   margin: 15px 0 0;
 }
+.header-appointment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid #e8c2c1;
+  border-radius: 7px;
+  background: #fff7f6;
+  color: #9b2028;
+  white-space: nowrap;
+}
+.header-appointment:hover {
+  border-color: var(--red);
+  background: #f8e2e0;
+}
 .hero-art {
   height: 370px;
   border-radius: 100px 16px 16px 16px;
@@ -1631,7 +1648,7 @@ footer > div {
 .policy-modal-content{padding:24px}.policy-modal-content h2{font-size:21px;margin-bottom:14px}.policy-modal-content h2:not(:first-child){margin-top:28px}.policy-modal-content p{font-size:14px;line-height:1.8}
 .policy-modal-footer{display:flex;justify-content:flex-end;padding:18px 24px;border-top:1px solid var(--line)}
 @media(max-width:480px){.policy-modal-header,.policy-modal-content{padding:18px}.policy-modal-header h2{font-size:22px}.policy-modal-footer{padding:16px 18px}}
-@media(max-width:480px){.header{height:auto;min-height:80px;flex-wrap:wrap;gap:14px;padding-top:16px;padding-bottom:16px}.header nav{width:100%;justify-content:space-between}}
+@media(max-width:480px){.header{height:auto;min-height:80px;flex-wrap:wrap;gap:14px;padding-top:16px;padding-bottom:16px}.header nav{width:100%;flex-wrap:wrap;justify-content:flex-start;gap:8px 12px}.header-appointment{padding:8px 10px;font-size:11px;gap:6px}}
 
 .discard-draft-modal{max-width:560px}.discard-draft-modal .policy-modal-footer{gap:12px;flex-wrap:wrap}.discard-draft-modal .policy-modal-content p:last-child{font-size:12px;margin-bottom:0}
 

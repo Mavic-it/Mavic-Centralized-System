@@ -16,6 +16,10 @@ import { ReservationBookingHours1793750400000 } from '../../database/migrations/
 import { PublicClientBooking1794960000000 } from '../../database/migrations/1794960000000-PublicClientBooking.js';
 import { ManualReservationPayments1795046400000 } from '../../database/migrations/1795046400000-ManualReservationPayments.js';
 import { CompanyFoundation1795996800000 } from '../../database/migrations/1795996800000-CompanyFoundation.js';
+import { ReservationPackagePricing1796342400000 } from '../../database/migrations/1796342400000-ReservationPackagePricing.js';
+import { ReservationRoomCombinations1796342401000 } from '../../database/migrations/1796342401000-ReservationRoomCombinations.js';
+import { ReservationAppointments1796342402000 } from '../../database/migrations/1796342402000-ReservationAppointments.js';
+import { ReservationAppointmentPayloadHash1796342403000 } from '../../database/migrations/1796342403000-ReservationAppointmentPayloadHash.js';
 import { ReservationManagementService } from './reservation-management.service.js';
 import { PublicBookingService } from './public-booking.service.js';
 import { ManualPaymentService } from './manual-payment.service.js';
@@ -120,7 +124,7 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
       CREATE VIEW employee_branch_access AS SELECT user_id,mode,branch_ids FROM user_branch_access;
       CREATE TABLE employees(id varchar(100) PRIMARY KEY);
       CREATE TABLE rooms(id varchar(100) PRIMARY KEY,branch_id varchar(100) REFERENCES branches(id),name text,floor text,capacity integer,status text,amenities jsonb DEFAULT '[]');
-      CREATE TABLE reservations(id varchar(100) PRIMARY KEY,branch_id varchar(100) REFERENCES branches(id),room_id varchar(100) REFERENCES rooms(id),employee_id varchar(100) NOT NULL REFERENCES employees(id),status text,start_date_time timestamptz,end_date_time timestamptz,purpose text);
+      CREATE TABLE reservations(id varchar(100) PRIMARY KEY,branch_id varchar(100) REFERENCES branches(id),room_id varchar(100) REFERENCES rooms(id),employee_id varchar(100) NOT NULL REFERENCES employees(id),status varchar(32),start_date_time timestamptz,end_date_time timestamptz,purpose text);
       CREATE TABLE notifications(id varchar(100) PRIMARY KEY,user_id varchar(100),branch_id varchar(100),title text,message text,type text,read boolean,created_at timestamptz,href text,sender_name text);
       INSERT INTO branches(id,name,manager_user_id) VALUES('a','Test branch','manager'),('b','Other branch','other');
       INSERT INTO users(id,name,email,role,branch_id) VALUES('manager','Manager','manager@example.invalid','BRANCH_MANAGER','a'),('viewer','Viewer','viewer@example.invalid','STAFF','a'),('other','Other','other@example.invalid','BRANCH_MANAGER','b');
@@ -134,6 +138,10 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
         await new ManualReservationPayments1795046400000().up(runner);
         await new ManualReservationRefunds1795046401000().up(runner);
         await new CompanyFoundation1795996800000().up(runner);
+        await new ReservationPackagePricing1796342400000().up(runner);
+        await new ReservationRoomCombinations1796342401000().up(runner);
+        await new ReservationAppointments1796342402000().up(runner);
+        await new ReservationAppointmentPayloadHash1796342403000().up(runner);
         await runner.query("UPDATE branches SET company_id='00000000-0000-4000-8000-100000000001' WHERE id IN ('a','b')");
       } finally {
         await runner.release();
@@ -141,7 +149,7 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
       reservations = new ReservationManagementService(db);
       bookings = new PublicBookingService(db, reservations);
       payments = new ManualPaymentService(db, reservations);
-      worker = new ManualPaymentWorker(db, payments, reservations, {
+      worker = new ManualPaymentWorker(db, {
         sendReservationPaymentNotice: delivery,
       });
       const date = new Date(Date.now() + 2 * 86400000)
@@ -184,13 +192,13 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
         await base.destroy();
       }
     });
-    it('creates a temporary hold with a private token and backend-calculated amount, overriding auto-confirm', async () => {
+    it('creates a pending payment reservation without an expiry deadline', async () => {
       const d = booking(),
         r = await bookings.create(d);
       expect(r.status).toBe('PENDING');
       expect(r.amount).toBe(1000);
       expect(r.paymentToken).toHaveLength(64);
-      expect(r.paymentDeadline).toBeTruthy();
+      expect(r.paymentDeadline).toBeNull();
       expect((await bookings.create(d)).paymentToken).toBe(r.paymentToken);
       const info = await payments.payment(
         String(r.reference),
@@ -229,6 +237,14 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
     it('stores private proof and confirms only after independent verification, including concurrent retries', async () => {
       const r = await create(),
         s = await payments.submit(r.reference, r.token, proof());
+      const notices = await db.query<Array<{ href: string }>>(
+        'SELECT href FROM notifications WHERE title=$1',
+        [`Payment awaiting verification: ${r.reference}`],
+      );
+      expect(notices.length).toBeGreaterThan(0);
+      expect(notices.every((notice) =>
+        notice.href === `/reservations/payments?paymentId=${String(s.id)}`,
+      )).toBe(true);
       expect(
         (await payments.payment(r.reference, r.token)).reservationStatus,
       ).toBe('PENDING');
@@ -262,6 +278,12 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
       expect(
         (await payments.payment(r.reference, r.token)).reservationStatus,
       ).toBe('CONFIRMED');
+      const [confirmedReservation] = await db.query(
+        'SELECT approved_by,approved_at FROM reservations WHERE reference=$1',
+        [r.reference],
+      );
+      expect(confirmedReservation.approved_by).toBe(manager.userId);
+      expect(confirmedReservation.approved_at).toBeTruthy();
       expect(
         (
           await db.query(
@@ -304,6 +326,42 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
         }),
       ).rejects.toMatchObject({ status: 403 });
     });
+    it('returns only the latest payment submission for selected reservations', async () => {
+      const r = await create();
+      const previous = await payments.submit(r.reference, r.token, proof());
+      await payments.decide(manager, String(previous.id), 'request-resubmission', {
+        notes: 'Please submit a clearer proof.',
+      });
+      const submission = await payments.submit(r.reference, r.token, proof());
+      const [reservation] = await db.query(
+        'SELECT id FROM reservations WHERE reference=$1',
+        [r.reference],
+      );
+
+      const rows = await payments.queue(viewer, {
+        page: 1,
+        reservationIds: [String(reservation.id)],
+      });
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        id: submission.id,
+        reservationId: reservation.id,
+        status: 'AWAITING_VERIFICATION',
+      });
+      expect(
+        await payments.queue(viewer, {
+          page: 1,
+          reservationIds: [randomUUID()],
+        }),
+      ).toHaveLength(0);
+      expect(
+        await payments.queue(other, {
+          page: 1,
+          reservationIds: [String(reservation.id)],
+        }),
+      ).toHaveLength(0);
+    });
     it('rejects unsupported file bytes, oversize files and inactive or cross-branch accounts', async () => {
       const r = await create();
       await expect(
@@ -339,10 +397,11 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
         payments.submit(r.reference, r.token, proof()),
       ).rejects.toMatchObject({ status: 400 });
     });
-    it('permits corrected evidence after rejection without cancelling or extending the bounded hold', async () => {
+    it('permits corrected evidence after rejection without an expiry deadline', async () => {
       const r = await create(),
         s = await payments.submit(r.reference, r.token, proof());
       const before = await payments.payment(r.reference, r.token);
+      expect(before.holdUntil).toBeNull();
       await payments.decide(manager, String(s.id), 'reject', {
         notes: 'Unreadable proof. Please resubmit.',
       });
@@ -350,9 +409,7 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
       expect(rejected.reservationStatus).toBe('PENDING');
       expect(rejected.paymentStatus).toBe('REJECTED');
       await payments.submit(r.reference, r.token, proof());
-      expect((await payments.payment(r.reference, r.token)).holdUntil).toEqual(
-        before.holdUntil,
-      );
+      expect((await payments.payment(r.reference, r.token)).holdUntil).toBeNull();
     });
     it('prevents simultaneous duplicate transaction allocation across different bookings', async () => {
       const a = await create();
@@ -408,33 +465,40 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
       expect(info.paymentStatus).toBe('PARTIALLY_PAID');
       expect(info.paidAmount).toBe(500);
     });
-    it('expires bounded holds and never restores an expired booking over a new customer', async () => {
-      const a = await create(),
-        s = await payments.submit(a.reference, a.token, proof());
+    it('keeps a client reservation active until staff confirms or cancels it', async () => {
+      const a = await create();
       await db.query(
-        "UPDATE reservations SET payment_hold_until=now()-interval '1 minute' WHERE reference=$1",
+        "UPDATE reservations SET payment_deadline=now()-interval '1 minute',payment_hold_until=now()-interval '1 minute' WHERE reference=$1",
         [a.reference],
       );
       await worker.flush();
-      const b = await create();
-      expect(b.reference).not.toBe(a.reference);
+      const waiting = await payments.payment(a.reference, a.token);
+      expect(waiting.reservationStatus).toBe('PENDING');
+      expect(waiting.expired).toBe(false);
+      await expect(bookings.create(booking())).rejects.toMatchObject({ status: 409 });
+      const s = await payments.submit(a.reference, a.token, proof());
+      await db.query(
+        "UPDATE reservations SET start_date_time=now()-interval '30 minutes',end_date_time=now()+interval '30 minutes' WHERE reference=$1",
+        [a.reference],
+      );
+      await worker.flush();
+      const awaiting = await payments.payment(a.reference, a.token);
+      expect(awaiting.reservationStatus).toBe('PENDING');
+      expect(awaiting.expired).toBe(false);
       await payments.decide(manager, String(s.id), 'verify', {
-        notes: 'Late received funds recorded for reconciliation',
+        notes: 'Received funds independently verified',
         verifiedAmount: 1000,
         independentlyChecked: true,
       });
-      const old = await payments.payment(a.reference, a.token);
-      expect(old.reservationStatus).toBe('CANCELLED');
-      expect(old.expired).toBe(true);
-      expect(old.paidAmount).toBe(1000);
+      const verified = await payments.payment(a.reference, a.token);
+      expect(verified.reservationStatus).toBe('CONFIRMED');
+      expect(verified.expired).toBe(false);
+      expect(verified.paidAmount).toBe(1000);
       await expect(
         payments.submit(a.reference, a.token, proof()),
       ).rejects.toMatchObject({ status: 409 });
-      expect(
-        (await payments.payment(b.reference, b.token)).reservationStatus,
-      ).toBe('PENDING');
     });
-    it('holds a submitted payment only through the configured review window and sends truthful email', async () => {
+    it('leaves payment deadlines unset and sends truthful email', async () => {
       const r = await create();
       await payments.submit(r.reference, r.token, proof());
       await worker.flush();
@@ -457,9 +521,10 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
       const [{ payment_deadline, payment_hold_until }] = await db.query(
         'SELECT payment_deadline,payment_hold_until FROM reservations',
       );
-      expect(+payment_hold_until - +payment_deadline).toBe(1440 * 60000);
+      expect(payment_deadline).toBeNull();
+      expect(payment_hold_until).toBeNull();
     });
-    it('allows a verified balance top-up on a confirmed booking after its initial hold deadline', async () => {
+    it('allows a verified balance top-up after a legacy hold timestamp passes', async () => {
       await payments.savePolicy(manager, 'a', {
         holdMinutes: 30,
         reviewMinutes: 60,
@@ -629,6 +694,37 @@ describe.runIf(process.env.MANUAL_PAYMENT_DB_TEST === 'true')(
       );
       expect(report[0].recordedPayments).toBe(0);
       expect(report[0].refundedPayments).toBe(1000);
+      const [{ created_at: refundCreatedAt }] = await db.query(
+        'SELECT created_at FROM reservation_payment_refunds WHERE reservation_id=$1',
+        [id],
+      );
+      const reportDate = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(refundCreatedAt));
+      const reportEnd = new Date(`${reportDate}T00:00:00+08:00`);
+      reportEnd.setUTCDate(reportEnd.getUTCDate() + 1);
+      const sales = await reservations.salesReport(manager, {
+        from: `${reportDate}T00:00:00+08:00`,
+        to: reportEnd.toISOString(),
+        period: 'day',
+        page: 1,
+        pageSize: 25,
+      });
+      expect(sales.summary).toMatchObject({
+        grossSales: 1000,
+        refunds: 1000,
+        netSales: 0,
+        paymentCount: 1,
+        refundCount: 1,
+      });
+      expect(sales.records.map((record) => record.transactionType)).toEqual([
+        'REFUND',
+        'PAYMENT',
+      ]);
+      expect(sales.records.map((record) => record.amount)).toEqual([-1000, 1000]);
       expect(
         (
           await db.query(

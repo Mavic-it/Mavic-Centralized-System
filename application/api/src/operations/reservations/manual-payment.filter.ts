@@ -13,8 +13,20 @@ export class PaymentPersistenceFilter implements ExceptionFilter {
   private readonly logger = new Logger(PaymentPersistenceFilter.name);
   catch(error: QueryFailedError, host: ArgumentsHost) {
     const code = 'code' in error ? String(error.code) : 'UNKNOWN';
+    const driverError =
+      error.driverError && typeof error.driverError === 'object'
+        ? (error.driverError as unknown as Record<string, unknown>)
+        : {};
+    const context = ['schema', 'table', 'column', 'constraint']
+      .flatMap((key) => {
+        const value = driverError[key];
+        return typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(value)
+          ? [`${key}=${value}`]
+          : [];
+      })
+      .join(' ');
     this.logger.warn(
-      `Payment persistence failure (${code}); sensitive diagnostics suppressed.`,
+      `Payment persistence failure (${code})${context ? ` ${context}` : ''}; sensitive diagnostics suppressed.`,
     );
     const conflict = code === '23505';
     host

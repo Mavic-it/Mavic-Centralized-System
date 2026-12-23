@@ -9,6 +9,10 @@ const services = readFileSync(
   new URL("./people-workspace-services.ts", import.meta.url),
   "utf8",
 );
+const profileCard = readFileSync(
+  new URL("./employee-hr-profile-card.tsx", import.meta.url),
+  "utf8",
+);
 
 describe("employee profile record normalization", () => {
   it("provides a safe display name when the API omits an employee name", () => {
@@ -27,10 +31,47 @@ describe("employee profile record normalization", () => {
     );
   });
 
-  it("does not put the display fallback into the editable name field", () => {
-    expect(workspace).toMatch(
-      /employee\.name === "Unnamed employee"\s*\?\s*""\s*:\s*employee\.name/,
+  it("edits employee name parts separately and hydrates them from the HR profile", () => {
+    expect(workspace).toContain('name="firstName"');
+    expect(workspace).toContain('name="middleName"');
+    expect(workspace).toContain('name="lastName"');
+    expect(workspace).toContain('name="suffix"');
+    const identitySection = workspace.slice(
+      workspace.indexOf('<legend>Identity &amp; contact</legend>'),
+      workspace.indexOf('<legend>Work assignment</legend>'),
     );
+    expect(identitySection).not.toContain('name="name"');
+    expect(workspace).toContain("employeeHrProfileQuery.data?.firstName");
+    expect(workspace).toContain("employeeHrProfileQuery.data?.middleName");
+    expect(workspace).toContain("employeeHrProfileQuery.data?.lastName");
+    expect(workspace).toContain("employeeHrProfileQuery.data?.suffix");
+    expect(workspace).toContain('queryKey: ["employee-hr-profile", employeeId]');
+  });
+
+  it("saves employee and HR profile fields from one dirty-tracked form", () => {
+    const modalStart = workspace.indexOf(
+      'aria-labelledby="edit-employee-title"',
+    );
+    const modalEnd = workspace.indexOf("</Modal>", modalStart);
+    const editor = workspace.slice(modalStart, modalEnd);
+    const formStart = workspace.indexOf("<FormLayout", modalStart);
+    const formEnd = workspace.indexOf("</FormLayout>", formStart);
+    const form = workspace.slice(formStart, formEnd);
+
+    expect(editor).not.toContain('role="tablist"');
+    expect(form).toContain("<EmployeeHrProfileCard");
+    expect(form).toContain("buildEmployeeUpdatePayload(");
+    expect(form).toContain("onChange={employeeDetailsForm.onChange}");
+    expect(editor).toContain("!employeeDetailsForm.isDirty");
+    expect(editor).toContain("!employeeHrProfileReady");
+    expect(workspace).toContain("closeEmployeeEditor();");
+    expect(profileCard).toContain("profileMutation.isPending || !profileFormDirty.isDirty");
+    expect(profileCard).toContain("if (editorMode) {");
+  });
+
+  it("asks before discarding a dirty employee-editor form", () => {
+    expect(workspace).toContain("Discard unsaved changes?");
+    expect(workspace).toContain("Closing the employee editor will discard your unsaved changes.");
   });
 });
 

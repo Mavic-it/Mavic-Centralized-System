@@ -76,6 +76,85 @@ export type EmployeeCreatePayload = {
   status: string;
 };
 
+export type EmployeeUpdatePayloadValue =
+  | FormDataEntryValue
+  | string[]
+  | boolean
+  | undefined
+  | Record<string, string | number | boolean | null>;
+
+export type EmployeeUpdatePayload = Record<
+  string,
+  EmployeeUpdatePayloadValue
+>;
+
+const employeeHrProfileFormFields = [
+  "preferredName",
+  "dateOfBirth",
+  "gender",
+  "civilStatus",
+  "nationality",
+  "personalEmail",
+  "currentAddress",
+  "permanentAddress",
+  "jobLevel",
+  "salaryGrade",
+  "basicSalary",
+  "probationary",
+  "regularizationDate",
+  "separationDate",
+  "separationReason",
+] as const;
+
+export function buildEmployeeUpdatePayload(
+  formData: FormData,
+  profileBaseline?: Record<string, unknown> | null,
+): EmployeeUpdatePayload {
+  const values: Record<string, FormDataEntryValue> = Object.fromEntries(
+    formData.entries(),
+  );
+  if (!values.effectiveDate) delete values.effectiveDate;
+  if (!values.startDate) delete values.startDate;
+  if (values.managerEmployeeId === "__unlinked__") {
+    delete values.managerEmployeeId;
+  }
+
+  const workBranches = employeeWorkBranchPayload({
+    ...values,
+    workBranchIds: formData.getAll("workBranchIds"),
+  });
+  delete values.workBranchSelection;
+  delete values.workBranchIds;
+  delete values.allWorkBranches;
+
+  const hrProfile: Record<string, string | number | boolean | null> = {};
+  for (const field of employeeHrProfileFormFields) {
+    const rawValue = values[field];
+    if (rawValue === undefined) continue;
+
+    const value = String(rawValue).trim();
+    let normalizedValue: string | number | boolean | null;
+    if (field === "basicSalary") {
+      normalizedValue = value ? Number(value) : null;
+    } else if (field === "probationary") {
+      normalizedValue = value === "" ? null : value === "true";
+    } else {
+      normalizedValue = value || null;
+    }
+
+    if (!Object.is(profileBaseline?.[field] ?? null, normalizedValue)) {
+      hrProfile[field] = normalizedValue;
+    }
+    delete values[field];
+  }
+
+  return {
+    ...values,
+    ...workBranches,
+    ...(Object.keys(hrProfile).length ? { hrProfile } : {}),
+  };
+}
+
 export function buildEmployeeCreatePayload(
   values: Record<string, FormDataEntryValue | FormDataEntryValue[]>,
 ): EmployeeCreatePayload {

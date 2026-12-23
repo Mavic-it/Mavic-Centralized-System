@@ -3,7 +3,15 @@ import { FormLayout } from "@/app/components/ui/form-layout";
 import { EmployeeHrProfileLoading } from "./employee-section-loading";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEventHandler,
+  type FormEvent,
+  type FormEventHandler,
+  type ReactNode,
+} from "react";
 import {
   Pencil,
   RefreshCw,
@@ -14,6 +22,7 @@ import {
 } from "lucide-react";
 import type { WorkspaceEmployee, WorkspaceRole } from "../data/people";
 import { IconActionButton } from "./icon-action-button";
+import { useFormDirtyState } from "./form-dirty-state";
 import { splitEmployeeName } from "./employee-directory-utils";
 import { hrRequest } from "./people-workspace-services";
 import { notifyError } from "../lib/notifications";
@@ -34,7 +43,6 @@ type EmployeeHrProfileCardProps = {
   employeeId: string;
   hideHeader?: boolean;
   hideEditButton?: boolean;
-  onEditorStatusChange?: (status: { ready: boolean; saving: boolean }) => void;
   role: WorkspaceRole | null;
   onNotice: (message: string) => void;
 };
@@ -48,12 +56,12 @@ export default function EmployeeHrProfileCard({
   employeeId,
   hideHeader = false,
   hideEditButton = false,
-  onEditorStatusChange,
   role,
   onNotice,
 }: EmployeeHrProfileCardProps) {
   const [search, setSearch] = useState("");
   const [allOpen, setAllOpen] = useState<boolean | null>(null);
+  const [profileFormRevision, setProfileFormRevision] = useState(0);
   const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(editorMode);
   const editButtonRef = useRef<HTMLButtonElement>(null);
@@ -77,6 +85,15 @@ export default function EmployeeHrProfileCard({
         `/${encodeURIComponent(employeeId)}/hr-profile`,
       ),
   });
+  const profileFormId = `employee-hr-profile-form-${employeeId}`;
+  const profileFormDirty = useFormDirtyState(
+    profileFormId,
+    !editorMode &&
+      isEditing &&
+      !profileQuery.isLoading &&
+      !profileQuery.isError,
+    profileFormRevision,
+  );
   const profileMutation = useMutation({
     mutationFn: (values: Record<string, string | number | boolean | null>) =>
       hrRequest<EmployeeHrProfileApiRecord>(
@@ -89,8 +106,9 @@ export default function EmployeeHrProfileCard({
         ["employee-hr-profile", employeeId],
         updatedProfile,
       );
-      setIsEditing(editorMode);
       onNotice("Employee HR profile updated.");
+      setProfileFormRevision((revision) => revision + 1);
+      setIsEditing(false);
     },
     onError: (error: Error) => notifyError(error.message),
   });
@@ -101,31 +119,18 @@ export default function EmployeeHrProfileCard({
   );
 
   useEffect(() => {
-    onEditorStatusChange?.({
-      ready:
-        editorMode &&
-        isEditing &&
-        !profileQuery.isLoading &&
-        !profileQuery.isError,
-      saving: profileMutation.isPending,
-    });
-  }, [
-    editorMode,
-    isEditing,
-    onEditorStatusChange,
-    profileMutation.isPending,
-    profileQuery.isError,
-    profileQuery.isLoading,
-  ]);
-
-  useEffect(() => {
-    if (isEditing && !profileQuery.isLoading && !profileQuery.isError) {
+    if (
+      !editorMode &&
+      isEditing &&
+      !profileQuery.isLoading &&
+      !profileQuery.isError
+    ) {
       firstInputRef.current?.focus();
     } else if (wasEditing.current) {
       editButtonRef.current?.focus();
     }
     wasEditing.current = isEditing;
-  }, [isEditing, profileQuery.isError, profileQuery.isLoading]);
+  }, [editorMode, isEditing, profileQuery.isError, profileQuery.isLoading]);
 
   function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -201,15 +206,16 @@ export default function EmployeeHrProfileCard({
       )}
 
       {!profileQuery.isLoading && !profileQuery.isError && isEditing && (
-        <FormLayout
+        <ProfileFormWrapper
+          editorMode={editorMode}
           className={[
             styles.profileForm,
             editorMode ? styles.modalEditorForm : "",
           ]
             .filter(Boolean)
             .join(" ")}
-          id={editorMode ? `employee-hr-profile-form-${employeeId}` : undefined}
-          data-form-scroll={editorMode ? "contained" : undefined}
+          formId={profileFormId}
+          onChange={profileFormDirty.onChange}
           onSubmit={saveProfile}
         >
           <fieldset className={styles.fieldGroup}>
@@ -376,7 +382,7 @@ export default function EmployeeHrProfileCard({
                   </select>
                 </label>
                 <label>
-                  Provisionary
+                  Probationary status
                   <select
                     defaultValue={
                       standardEmployment
@@ -454,6 +460,7 @@ export default function EmployeeHrProfileCard({
                 className={styles.secondaryButton}
                 disabled={profileMutation.isPending}
                 onClick={() => {
+                  setProfileFormRevision((revision) => revision + 1);
                   setIsEditing(false);
                 }}
                 type="button"
@@ -462,14 +469,16 @@ export default function EmployeeHrProfileCard({
               </button>
               <button
                 className={styles.primaryButton}
-                disabled={profileMutation.isPending}
+                disabled={
+                  profileMutation.isPending || !profileFormDirty.isDirty
+                }
                 type="submit"
               >
                 {profileMutation.isPending ? "Saving…" : "Save HR profile"}
               </button>
             </div>
           )}
-        </FormLayout>
+        </ProfileFormWrapper>
       )}
 
       {!profileQuery.isLoading && !profileQuery.isError && !isEditing && (
@@ -581,6 +590,37 @@ export default function EmployeeHrProfileCard({
         </>
       )}
     </section>
+  );
+}
+
+function ProfileFormWrapper({
+  editorMode,
+  className,
+  formId,
+  onChange,
+  onSubmit,
+  children,
+}: {
+  editorMode: boolean;
+  className: string;
+  formId: string;
+  onChange: ChangeEventHandler<HTMLFormElement>;
+  onSubmit: FormEventHandler<HTMLFormElement>;
+  children: ReactNode;
+}) {
+  if (editorMode) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <FormLayout
+      className={className}
+      id={formId}
+      onChange={onChange}
+      onSubmit={onSubmit}
+    >
+      {children}
+    </FormLayout>
   );
 }
 

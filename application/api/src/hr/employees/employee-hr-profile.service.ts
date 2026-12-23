@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { DataSource } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import type { UpdateEmployeeHrProfileDto } from './employee-hr-profile.dto.js';
 import { JOB_LEVELS } from './employee-options.js';
 
@@ -80,6 +80,7 @@ export class EmployeeHrProfileService {
     input: UpdateEmployeeHrProfileDto,
     branchId: string,
     actor: { userId: string; ip?: string; userAgent?: string },
+    transactionManager?: EntityManager,
   ): Promise<EmployeeHrProfile> {
     const fields = (Object.keys(columns) as ProfileKey[]).filter(
       (field) => input[field] !== undefined,
@@ -96,7 +97,7 @@ export class EmployeeHrProfileService {
       (column) => `${column} = EXCLUDED.${column}`,
     );
     const parameters = [employeeId, ...values];
-    return this.dataSource.transaction(async (manager) => {
+    const update = async (manager: EntityManager) => {
       const previousRows = await manager.query<EmployeeHrProfile[]>(
         `SELECT employee_id AS "employeeId", ${selectColumns}
          FROM employee_profiles WHERE employee_id = $1 FOR UPDATE`,
@@ -138,7 +139,10 @@ export class EmployeeHrProfileService {
         ],
       );
       return this.normalize(profileRows[0]);
-    });
+    };
+    return transactionManager
+      ? update(transactionManager)
+      : this.dataSource.transaction(update);
   }
 
   private normalize(profile: EmployeeHrProfile): EmployeeHrProfile {

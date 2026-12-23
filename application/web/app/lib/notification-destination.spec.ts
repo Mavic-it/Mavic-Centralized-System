@@ -10,6 +10,7 @@ describe("Notification destinations", () => {
   });
   it("preserves specific record links", () => {
     expect(notificationDestination({ title: "Password reset requested", message: "Review request", href: "/system/password-reset-requests?requestId=reset-1" }, true)).toBe("/system/password-reset-requests?requestId=reset-1");
+    expect(notificationDestination({ title: "Payment awaiting verification", message: "Review payment", href: "/reservations/payments?paymentId=payment-1" }, false)).toBe("/reservations/payments?paymentId=payment-1");
     expect(notificationDestination({ title: "Leave request updated", message: "Updated", href: null }, false)).toBe(null);
   });
   it("routes legacy alerts to their existing module or leave record", () => {

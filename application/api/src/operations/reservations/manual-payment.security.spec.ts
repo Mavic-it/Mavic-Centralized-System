@@ -11,6 +11,7 @@ import {
   PaymentProofDto,
   PaymentDecisionDto,
   PaymentAccountDto,
+  PaymentQueueDto,
 } from './manual-payment.dto.js';
 const before = process.env.PAYMENT_ACCESS_SECRET;
 afterEach(() => {
@@ -96,5 +97,26 @@ describe('payment trust boundaries', () => {
         }),
       ),
     ).not.toHaveLength(0);
+  });
+  it('accepts a single reservation ID query value and bounds selected IDs', async () => {
+    const reservationId = 'legacy-reservation-1';
+    const single = plainToInstance(PaymentQueueDto, {
+      reservationIds: reservationId,
+    });
+
+    expect(single.reservationIds).toEqual([reservationId]);
+    expect(await validate(single)).toHaveLength(0);
+
+    const tooMany = plainToInstance(PaymentQueueDto, {
+      reservationIds: Array.from(
+        { length: 101 },
+        (_, index) => `reservation-${String(index).padStart(3, '0')}`,
+      ),
+    });
+    expect(
+      (await validate(tooMany)).some(
+        (error) => error.property === 'reservationIds',
+      ),
+    ).toBe(true);
   });
 });

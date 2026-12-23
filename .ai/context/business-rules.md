@@ -26,6 +26,12 @@
 - Authorization and ownership decisions are always enforced by the API.
 - Ambiguous requirements must be identified as open decisions before implementation.
 
+## Reservation payment holds (2026-12-23)
+
+- Public client reservations do not expire automatically. Unpaid and payment-submitted reservations hold their selected space until authorized staff confirms or cancels them.
+- Payment proof may be reviewed after the scheduled start. If independent verification meets the required deposit and the slot remains available, staff can confirm the reservation; payment review does not override a staff cancellation.
+- Historical reservations already cancelled by the former payment expiry worker remain cancelled and require branch reconciliation. A refund is recorded only after staff independently confirms the completed refund.
+
 ## Tasks and confidential cases (user-confirmed 2026-10-28)
 
 - Tasks use the canonical employee identity and require a different authorized manager to accept an assignee's completion.

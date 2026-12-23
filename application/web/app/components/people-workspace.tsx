@@ -53,7 +53,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -74,6 +73,7 @@ import { AdminBranchAccessDialog } from "./admin-branch-access-dialog";
 import { AccountBranchDialog } from "./account-branch-dialog";
 import { Modal } from "./ui/modal";
 import { useConfirmation } from "./ui/confirmation-provider";
+import { useFormDirtyState } from "./form-dirty-state";
 import { IconActionButton } from "./icon-action-button";
 import { paginateTableRows, TablePagination } from "./table-pagination";
 import { RequiredMark } from "./required-mark";
@@ -87,11 +87,13 @@ import {
 import EmployeeDocumentsSection from "./employee-documents-section";
 import { normalizeAttendanceSchedule } from "../attendance/attendance-schedule";
 import {
+  buildEmployeeUpdatePayload,
   buildEmployeeCreatePayload,
   eligibleEmployeeManagers,
   employeeBranchKey,
-  employeeWorkBranchPayload,
   filterDirectoryEmployees,
+  splitEmployeeName,
+  type EmployeeUpdatePayload,
 } from "./employee-directory-utils";
 import styles from "./people-workspace.module.css";
 import { PortalLoading } from "./portal-presentation";
@@ -127,6 +129,7 @@ import {
 import { fetchBranchDepartments } from "../branches/services/branch-service";
 import type {
   EmployeeApiRecord,
+  EmployeeHrProfileApiRecord,
   PeopleWorkspaceProps,
   UserApiRecord,
 } from "./people-workspace-types";
@@ -1101,31 +1104,9 @@ function EmployeeProfileContent({
   const canCreateUserAccounts = role === "SUPER_ADMIN" || role === "IT_ADMIN";
   const router = useRouter();
   const queryClient = useQueryClient();
+  const confirm = useConfirmation();
   const [isEditing, setIsEditing] = useState(false);
-  const [employeeEditorSection, setEmployeeEditorSection] = useState<
-    "employee" | "hr-profile"
-  >("employee");
-  const [hasOpenedHrProfileEditor, setHasOpenedHrProfileEditor] =
-    useState(false);
-  const [hrProfileEditorStatus, setHrProfileEditorStatus] = useState({
-    ready: false,
-    saving: false,
-  });
-  const reportHrProfileEditorStatus = useCallback(
-    (status: { ready: boolean; saving: boolean }) => {
-      setHrProfileEditorStatus(status);
-    },
-    [],
-  );
-  function closeEmployeeEditor() {
-    setIsEditing(false);
-    setHasOpenedHrProfileEditor(false);
-    setHrProfileEditorStatus({ ready: false, saving: false });
-  }
-  function selectEmployeeEditorSection(section: "employee" | "hr-profile") {
-    setEmployeeEditorSection(section);
-    if (section === "hr-profile") setHasOpenedHrProfileEditor(true);
-  }
+  const [employeeFormRevision, setEmployeeFormRevision] = useState(0);
   const profilePictureInputRef = useRef<HTMLInputElement>(null);
   const [profilePictureError, setProfilePictureError] = useState<string | null>(
     null,
@@ -1169,6 +1150,44 @@ function EmployeeProfileContent({
     enabled: Boolean(employeeId),
   });
   const employee = employeeQuery.data;
+  const employeeNameParts = splitEmployeeName(
+    employee?.name === "Unnamed employee" ? "" : employee?.name ?? "",
+  );
+  const employeeHrProfileQuery = useQuery({
+    queryKey: ["employee-hr-profile", employeeId],
+    queryFn: () =>
+      hrRequest<EmployeeHrProfileApiRecord | null>(
+        "employees",
+        `/${encodeURIComponent(employeeId)}/hr-profile`,
+      ),
+    enabled: Boolean(employee && canManageEmployees),
+  });
+  const employeeHrProfileReady =
+    !canManageEmployees ||
+    (employeeHrProfileQuery.isSuccess && !employeeHrProfileQuery.isError);
+  const employeeDetailsForm = useFormDirtyState(
+    "employee-editor-details-form",
+    isEditing && employeeHrProfileReady,
+    employeeFormRevision,
+  );
+  function closeEmployeeEditor() {
+    setIsEditing(false);
+    setEmployeeFormRevision((revision) => revision + 1);
+  }
+  async function requestCloseEmployeeEditor() {
+    if (
+      employeeDetailsForm.isDirty &&
+      !(await confirm({
+        title: "Discard unsaved changes?",
+        description:
+          "Closing the employee editor will discard your unsaved changes.",
+        confirmLabel: "Discard changes",
+      }))
+    ) {
+      return;
+    }
+    closeEmployeeEditor();
+  }
   const employeeDepartmentsQuery = useQuery({
     queryKey: ["branches", employee?.branchId, "departments"],
     queryFn: () =>
@@ -1192,7 +1211,7 @@ function EmployeeProfileContent({
     (candidate) => candidate.id === employee?.managerEmployeeId,
   );
   const updateMutation = useMutation({
-    mutationFn: (values: Record<string, FormDataEntryValue | string[] | boolean | undefined>) =>
+    mutationFn: (values: EmployeeUpdatePayload) =>
       hrRequest<EmployeeApiRecord>("employees", `/${employeeId}`, {
         method: "PATCH",
         body: JSON.stringify(values),
@@ -1207,15 +1226,19 @@ function EmployeeProfileContent({
           ? mergeWorkspaceEmployee(currentEmployee, updatedEmployee)
           : toWorkspaceEmployee(updatedEmployee),
       );
+      closeEmployeeEditor();
+      onNotice("Employee profile updated.");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: employeeQueryKey }),
         queryClient.invalidateQueries({ queryKey: ["employees"] }),
         queryClient.invalidateQueries({ queryKey: ["users"] }),
         queryClient.invalidateQueries({
+          queryKey: ["employee-hr-profile", employeeId],
+        }),
+        queryClient.invalidateQueries({
           queryKey: ["employee-assignment-history", employeeId],
         }),
       ]);
-      onNotice("Employee profile updated.");
     },
     onError: (error: Error) => notifyError(error.message),
   });
@@ -1488,15 +1511,7 @@ function EmployeeProfileContent({
                     <IconActionButton
                       icon={Pencil}
                       label="Edit employee details"
-                      onClick={() => {
-                        selectEmployeeEditorSection("employee");
-                        setHasOpenedHrProfileEditor(false);
-                        setHrProfileEditorStatus({
-                          ready: false,
-                          saving: false,
-                        });
-                        setIsEditing(true);
-                      }}
+                      onClick={() => setIsEditing(true)}
                     />
                   ) : undefined
                 }
@@ -1562,8 +1577,8 @@ function EmployeeProfileContent({
         <Modal
           aria-labelledby="edit-employee-title"
           className={styles.modal}
-          onClose={closeEmployeeEditor}
-          busy={updateMutation.isPending || hrProfileEditorStatus.saving}
+          onClose={() => void requestCloseEmployeeEditor()}
+          busy={updateMutation.isPending}
         >
           <div data-drawer-header="" className={styles.modalHeader}>
             <div>
@@ -1573,283 +1588,277 @@ function EmployeeProfileContent({
               icon={X}
               label="Close employee editor"
               className={styles.closeButton}
-              disabled={
-                updateMutation.isPending || hrProfileEditorStatus.saving
-              }
-              onClick={closeEmployeeEditor}
+              disabled={updateMutation.isPending}
+              onClick={() => void requestCloseEmployeeEditor()}
               type="button"
             />
           </div>
           <div className={styles.employeeEditorFrame}>
-          <div className={styles.employeeEditorScroll}>
-          <nav
-            aria-label="Employee record sections"
-            className={styles.employeeEditorTabs}
-            onKeyDown={(event) => {
-              const tabs = Array.from(
-                event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                  '[role="tab"]',
-                ),
-              );
-              const currentIndex = tabs.findIndex(
-                (tab) => tab === document.activeElement,
-              );
-              let nextIndex = currentIndex;
-              if (event.key === "ArrowRight") {
-                nextIndex = (currentIndex + 1) % tabs.length;
-              } else if (event.key === "ArrowLeft") {
-                nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
-              } else if (event.key === "Home") {
-                nextIndex = 0;
-              } else if (event.key === "End") {
-                nextIndex = tabs.length - 1;
-              } else {
-                return;
-              }
-              event.preventDefault();
-              const nextTab = tabs[nextIndex];
-              nextTab?.focus();
-              selectEmployeeEditorSection(
-                nextTab?.id === "employee-editor-hr-profile-tab"
-                  ? "hr-profile"
-                  : "employee",
-              );
-            }}
-            role="tablist"
-          >
-            <button
-              aria-controls="employee-editor-details-form"
-              aria-selected={employeeEditorSection === "employee"}
-              className={styles.employeeEditorTab}
-              id="employee-editor-details-tab"
-              onClick={() => selectEmployeeEditorSection("employee")}
-              role="tab"
-              tabIndex={employeeEditorSection === "employee" ? 0 : -1}
-              type="button"
-            >
-              Employee details
-            </button>
-            <button
-              aria-controls="employee-editor-hr-profile-panel"
-              aria-selected={employeeEditorSection === "hr-profile"}
-              className={styles.employeeEditorTab}
-              id="employee-editor-hr-profile-tab"
-              onClick={() => selectEmployeeEditorSection("hr-profile")}
-              role="tab"
-              tabIndex={employeeEditorSection === "hr-profile" ? 0 : -1}
-              type="button"
-            >
-              HR profile
-            </button>
-          </nav>
-          <FormLayout
-            className={styles.accountForm}
-            data-form-scroll="contained"
-            hidden={employeeEditorSection !== "employee"}
-            id="employee-editor-details-form"
-            aria-labelledby="employee-editor-details-tab"
-            role="tabpanel"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const values = Object.fromEntries(
-                new FormData(event.currentTarget),
-              );
-              if (!values.effectiveDate) delete values.effectiveDate;
-              if (!values.startDate) delete values.startDate;
-              if (values.managerEmployeeId === "__unlinked__") {
-                delete values.managerEmployeeId;
-              }
-              const formData = new FormData(event.currentTarget);
-              const workBranches = employeeWorkBranchPayload({ ...values, workBranchIds: formData.getAll("workBranchIds") });
-              delete values.workBranchSelection;
-              delete values.workBranchIds;
-              delete values.allWorkBranches;
-              updateMutation.mutate({ ...values, ...workBranches });
-            }}
-          >
-            <fieldset className={styles.formSection}>
-              <legend>Identity &amp; contact</legend>
-              <div className={styles.formSectionFields}>
-                <label>
-                  <ModalFieldLabel required>Full name</ModalFieldLabel>
-                  <input
-                    defaultValue={
-                      employee.name === "Unnamed employee" ? "" : employee.name
-                    }
-                    name="name"
-                    required
+            <div className={styles.employeeEditorScroll}>
+              <FormLayout
+                key={employeeFormRevision}
+                className={styles.accountForm}
+                data-form-scroll="contained"
+                id="employee-editor-details-form"
+                aria-busy={!employeeHrProfileReady}
+                aria-labelledby="edit-employee-title"
+                onChange={employeeDetailsForm.onChange}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!employeeHrProfileReady) return;
+                  updateMutation.mutate(
+                    buildEmployeeUpdatePayload(
+                      new FormData(event.currentTarget),
+                      employeeHrProfileQuery.data,
+                    ),
+                  );
+                }}
+              >
+                <fieldset
+                  className={styles.formSection}
+                  disabled={!employeeHrProfileReady}
+                >
+                  <legend>Identity &amp; contact</legend>
+                  <div className={styles.formSectionFields}>
+                    <label>
+                      <ModalFieldLabel required>First name</ModalFieldLabel>
+                      <input
+                        autoComplete="given-name"
+                        defaultValue={
+                          employeeHrProfileQuery.data?.firstName ??
+                          employeeNameParts.firstName
+                        }
+                        maxLength={100}
+                        required
+                        name="firstName"
+                      />
+                    </label>
+                    <label>
+                      <ModalFieldLabel required>Last name</ModalFieldLabel>
+                      <input
+                        autoComplete="family-name"
+                        defaultValue={
+                          employeeHrProfileQuery.data?.lastName ??
+                          employeeNameParts.lastName
+                        }
+                        maxLength={100}
+                        required
+                        name="lastName"
+                      />
+                    </label>
+                    <label>
+                      <ModalFieldLabel>Middle name</ModalFieldLabel>
+                      <input
+                        autoComplete="additional-name"
+                        defaultValue={
+                          employeeHrProfileQuery.data?.middleName ??
+                          employeeNameParts.middleName
+                        }
+                        maxLength={100}
+                        name="middleName"
+                      />
+                    </label>
+                    <label>
+                      <ModalFieldLabel>Suffix</ModalFieldLabel>
+                      <input
+                        defaultValue={
+                          employeeHrProfileQuery.data?.suffix ??
+                          employeeNameParts.suffix
+                        }
+                        maxLength={30}
+                        name="suffix"
+                      />
+                    </label>
+                    <label>
+                      <ModalFieldLabel required>Work email</ModalFieldLabel>
+                      <input
+                        defaultValue={employee.email}
+                        name="email"
+                        required
+                        type="email"
+                      />
+                    </label>
+                    <label>
+                      <ModalFieldLabel>Phone</ModalFieldLabel>
+                      <input defaultValue={employee.phone} name="phone" />
+                    </label>
+                  </div>
+                </fieldset>
+                <fieldset
+                  className={styles.formSection}
+                  disabled={!employeeHrProfileReady}
+                >
+                  <legend>Work assignment</legend>
+                  <p>
+                    Primary branch: {employee.branch}. Department and attendance
+                    schedule use this branch.
+                  </p>
+                  <EmployeeWorkBranches
+                    primaryBranchId={employee.branchId ?? ""}
+                    initialBranchIds={employee.workBranchIds}
+                    initialAll={employee.allWorkBranches}
                   />
-                </label>
-                <label>
-                  <ModalFieldLabel required>Work email</ModalFieldLabel>
-                  <input
-                    defaultValue={employee.email}
-                    name="email"
-                    required
-                    type="email"
-                  />
-                </label>
-                <label>
-                  <ModalFieldLabel>Phone</ModalFieldLabel>
-                  <input defaultValue={employee.phone} name="phone" />
-                </label>
-              </div>
-            </fieldset>
-            <fieldset className={styles.formSection}>
-              <legend>Work assignment</legend>
-              <p>Primary branch: {employee.branch}. Department and attendance schedule use this branch.</p>
-              <EmployeeWorkBranches primaryBranchId={employee.branchId ?? ""} initialBranchIds={employee.workBranchIds} initialAll={employee.allWorkBranches} />
-              <div className={styles.formSectionFields}>
-                <EmployeeEmploymentFields
-                  initialType={employee.employmentType}
-                  probationEndDate={employee.probationEndDate}
-                  evaluationDueDate={employee.evaluationDueDate}
-                  labelClassName={styles.fieldLabel}
-                />
-                <label>
-                  <ModalFieldLabel>Date hired</ModalFieldLabel>
-                  <input
-                    defaultValue={
-                      employee.hiredOn === "Not provided"
-                        ? ""
-                        : employee.hiredOn
-                    }
-                    name="startDate"
-                    type="date"
-                  />
-                </label>
-                <label>
-                  <ModalFieldLabel required>Position</ModalFieldLabel>
-                  <input
-                    defaultValue={employee.position}
-                    name="position"
-                    required
-                  />
-                </label>
-                <label>
-                  <ModalFieldLabel required>
-                    Department in {employee.branch}
-                  </ModalFieldLabel>
-                  <select
-                    defaultValue={employee.department}
-                    disabled={
-                      employeeDepartmentsQuery.isLoading ||
-                      employeeDepartmentsQuery.isError ||
-                      !employeeDepartmentsQuery.data?.length
-                    }
-                    name="department"
-                    required
-                  >
-                    {(employeeDepartmentsQuery.data ?? []).map((department) => (
-                      <option key={department.id} value={department.name}>
-                        {department.name}
-                      </option>
-                    ))}
-                  </select>
-                  {employeeDepartmentsQuery.isLoading && (
-                    <LoadingRegion label="Loading departments"><LoadingLines lines={1} /></LoadingRegion>
-                  )}
-                  {employeeDepartmentsQuery.isError && (
-                    <small role="alert">
-                      {employeeDepartmentsQuery.error instanceof Error
-                        ? employeeDepartmentsQuery.error.message
-                        : "Unable to load departments."}
-                      <button
-                        onClick={() => void employeeDepartmentsQuery.refetch()}
-                        type="button"
+                  <div className={styles.formSectionFields}>
+                    <label>
+                      <ModalFieldLabel required>Position</ModalFieldLabel>
+                      <input
+                        defaultValue={employee.position}
+                        name="position"
+                        required
+                      />
+                    </label>
+                    <label>
+                      <ModalFieldLabel required>
+                        Department in {employee.branch}
+                      </ModalFieldLabel>
+                      <select
+                        defaultValue={employee.department}
+                        disabled={
+                          employeeDepartmentsQuery.isLoading ||
+                          employeeDepartmentsQuery.isError ||
+                          !employeeDepartmentsQuery.data?.length
+                        }
+                        name="department"
+                        required
                       >
-                        Retry
-                      </button>
-                    </small>
-                  )}
-                </label>
-                <label>
-                  <ModalFieldLabel>Manager / supervisor</ModalFieldLabel>
-                  <select
-                    key={currentSupervisorAvailable ? employee.managerEmployeeId : "__unlinked__"}
-                    defaultValue={
-                      currentSupervisorAvailable ? employee.managerEmployeeId ?? "" :
-                      (employee.manager !== "Not assigned"
-                        ? "__unlinked__"
-                        : "")
-                    }
-                    disabled={
-                      supervisorOptionsQuery.isLoading ||
-                      supervisorOptionsQuery.isError
-                    }
-                    name="managerEmployeeId"
-                  >
-                    <option value="">No manager assigned</option>
-                    {employee.manager &&
-                      employee.manager !== "Not assigned" &&
-                      !currentSupervisorAvailable && (
-                        <option value="__unlinked__" disabled>
-                          Keep existing assignment
-                        </option>
+                        {(employeeDepartmentsQuery.data ?? []).map(
+                          (department) => (
+                            <option key={department.id} value={department.name}>
+                              {department.name}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                      {employeeDepartmentsQuery.isLoading && (
+                        <LoadingRegion label="Loading departments">
+                          <LoadingLines lines={1} />
+                        </LoadingRegion>
                       )}
-                    {eligibleSupervisors
-                      .map((candidate) => (
-                        <option key={candidate.id} value={candidate.id}>
-                          {candidate.name} · {candidate.position}
-                        </option>
-                      ))}
-                  </select>
-                  {supervisorOptionsQuery.isError && (
-                    <small role="alert">
-                      {supervisorOptionsQuery.error.message}{" "}
-                      <button
-                        onClick={() => void supervisorOptionsQuery.refetch()}
-                        type="button"
+                      {employeeDepartmentsQuery.isError && (
+                        <small role="alert">
+                          {employeeDepartmentsQuery.error instanceof Error
+                            ? employeeDepartmentsQuery.error.message
+                            : "Unable to load departments."}
+                          <button
+                            onClick={() =>
+                              void employeeDepartmentsQuery.refetch()
+                            }
+                            type="button"
+                          >
+                            Retry
+                          </button>
+                        </small>
+                      )}
+                    </label>
+                    <label>
+                      <ModalFieldLabel>Manager / supervisor</ModalFieldLabel>
+                      <select
+                        key={
+                          currentSupervisorAvailable
+                            ? employee.managerEmployeeId
+                            : "__unlinked__"
+                        }
+                        defaultValue={
+                          currentSupervisorAvailable
+                            ? (employee.managerEmployeeId ?? "")
+                            : employee.manager !== "Not assigned"
+                              ? "__unlinked__"
+                              : ""
+                        }
+                        disabled={
+                          supervisorOptionsQuery.isLoading ||
+                          supervisorOptionsQuery.isError
+                        }
+                        name="managerEmployeeId"
                       >
-                        Retry
-                      </button>
-                    </small>
-                  )}
-                </label>
-                <label>
-                  <ModalFieldLabel>Assignment effective date</ModalFieldLabel>
-                  <input
-                    aria-describedby="assignment-effective-date-hint"
-                    name="effectiveDate"
-                    type="date"
+                        <option value="">No manager assigned</option>
+                        {employee.manager &&
+                          employee.manager !== "Not assigned" &&
+                          !currentSupervisorAvailable && (
+                            <option value="__unlinked__" disabled>
+                              Keep existing assignment
+                            </option>
+                          )}
+                        {eligibleSupervisors.map((candidate) => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {candidate.name} · {candidate.position}
+                          </option>
+                        ))}
+                      </select>
+                      {supervisorOptionsQuery.isError && (
+                        <small role="alert">
+                          {supervisorOptionsQuery.error.message}{" "}
+                          <button
+                            onClick={() =>
+                              void supervisorOptionsQuery.refetch()
+                            }
+                            type="button"
+                          >
+                            Retry
+                          </button>
+                        </small>
+                      )}
+                    </label>
+                    <EmployeeEmploymentFields
+                      initialType={employee.employmentType}
+                      probationEndDate={employee.probationEndDate}
+                      evaluationDueDate={employee.evaluationDueDate}
+                      labelClassName={styles.fieldLabel}
+                    />
+                    <label>
+                      <ModalFieldLabel>Date hired</ModalFieldLabel>
+                      <input
+                        defaultValue={
+                          employee.hiredOn === "Not provided"
+                            ? ""
+                            : employee.hiredOn
+                        }
+                        name="startDate"
+                        type="date"
+                      />
+                    </label>
+                    <label>
+                      <ModalFieldLabel>
+                        Assignment effective date
+                      </ModalFieldLabel>
+                      <input
+                        aria-describedby="assignment-effective-date-hint"
+                        name="effectiveDate"
+                        type="date"
+                      />
+                      <small id="assignment-effective-date-hint">
+                        Leave blank to use today for assignment history.
+                      </small>
+                    </label>
+                    <label>
+                      <ModalFieldLabel required>Status</ModalFieldLabel>
+                      <select
+                        defaultValue={employee.status}
+                        name="status"
+                        required
+                      >
+                        {EMPLOYEE_STATUS_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </fieldset>
+                {role !== "IT_ADMIN" && (
+                  <EmployeeHrProfileCard
+                    embedded
+                    editorMode
+                    employee={employee}
+                    employeeId={employeeId}
+                    hideHeader
+                    onNotice={onNotice}
+                    role={role}
                   />
-                  <small id="assignment-effective-date-hint">
-                    Leave blank to use today for assignment history.
-                  </small>
-                </label>
-                <label>
-                  <ModalFieldLabel required>Status</ModalFieldLabel>
-                  <select defaultValue={employee.status} name="status" required>
-                    {EMPLOYEE_STATUS_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </fieldset>
-          </FormLayout>
-          {hasOpenedHrProfileEditor && role !== "IT_ADMIN" && (
-            <div
-              aria-labelledby="employee-editor-hr-profile-tab"
-              hidden={employeeEditorSection !== "hr-profile"}
-              id="employee-editor-hr-profile-panel"
-              role="tabpanel"
-            >
-              <EmployeeHrProfileCard
-                embedded
-                editorMode
-                employee={employee}
-                employeeId={employeeId}
-                hideHeader
-                onEditorStatusChange={reportHrProfileEditorStatus}
-                onNotice={onNotice}
-                role={role}
-              />
+                )}
+              </FormLayout>
             </div>
-          )}
-          </div>
           </div>
           <div
             className={`${styles.modalActions} ${styles.employeeEditorActions}`}
@@ -1857,24 +1866,14 @@ function EmployeeProfileContent({
             <button
               className={styles.primaryButton}
               disabled={
-                employeeEditorSection === "employee"
-                  ? updateMutation.isPending
-                  : !hrProfileEditorStatus.ready || hrProfileEditorStatus.saving
+                updateMutation.isPending ||
+                !employeeDetailsForm.isDirty ||
+                !employeeHrProfileReady
               }
-              form={
-                employeeEditorSection === "employee"
-                  ? "employee-editor-details-form"
-                  : `employee-hr-profile-form-${employeeId}`
-              }
+              form="employee-editor-details-form"
               type="submit"
             >
-              {(
-                employeeEditorSection === "employee"
-                  ? updateMutation.isPending
-                  : hrProfileEditorStatus.saving
-              )
-                ? "Saving…"
-                : "Save changes"}
+              {updateMutation.isPending ? "Saving…" : "Save changes"}
             </button>
           </div>
         </Modal>

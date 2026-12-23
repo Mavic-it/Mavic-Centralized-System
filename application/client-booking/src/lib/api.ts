@@ -17,7 +17,10 @@ async function request<T>(path: string, schema: z.ZodType<T>, body?: unknown): P
   return parsed.data;
 }
 export const api = {
-  quote: (d: Draft) => request('quote',z.object({amount:z.number(),requiredAmount:z.number(),currency:z.literal('PHP')}),{branchId:d.branchId,roomId:d.roomId,startAt:d.startAt,endAt:d.endAt,guestCount:d.guestCount}),
+  quote: (d: Draft) => request('quote',z.object({amount:z.number(),requiredAmount:z.number(),currency:z.literal('PHP'),
+    pricingModel:z.enum(['HOURLY','PACKAGE']).optional(),durationMinutes:z.number().int().optional(),includedDurationMinutes:z.number().int().optional(),
+    extensionDurationMinutes:z.number().int().optional(),baseAmount:z.number().optional(),extensionAmount:z.number().optional(),totalAmount:z.number().optional()}),
+    {branchId:d.branchId,roomId:d.roomId,startAt:d.startAt,endAt:d.endAt,guestCount:d.guestCount}),
   requestCancellation: (body: { reference: string; customerEmail: string; reason: string }) => request('cancellation-requests', z.object({ message: z.string() }), body),
   branches: () => request('branches', z.array(branchSchema)),
   spaces: (branchId: string) => request(`spaces?${new URLSearchParams({ branchId })}`, z.array(spaceSchema)),
@@ -27,4 +30,5 @@ export const api = {
     void _date;
     return request('reservations', receiptSchema, { ...input, idempotencyKey, acceptedTerms: true, termsVersion: '2026-11-v1' });
   },
+  submitAppointment: (body: { branchId: string; appointmentType: string; customerName: string; customerEmail: string; customerPhone: string; startAt: string; endAt: string; visitorCount: number; notes: string; idempotencyKey: string }) => request('appointments', z.object({ reference: z.string(), status: z.string(), appointmentType: z.string(), startAt: z.string(), endAt: z.string(), branchName: z.string() }), { ...body, acceptedTerms: true, termsVersion: '2026-11-v1', website: '' }),
 };

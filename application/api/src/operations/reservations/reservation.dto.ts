@@ -39,6 +39,15 @@ export class ReservationQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 20;
 }
 
+export class ReservationSalesReportQueryDto {
+  @IsISO8601() from!: string;
+  @IsISO8601() to!: string;
+  @IsIn(['month', 'week', 'day']) period!: 'month' | 'week' | 'day';
+  @IsOptional() @IsString() @MaxLength(100) branchId?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(10000) page = 1;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 25;
+}
+
 export class CreateReservationDto {
   @IsOptional() @Matches(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i) inquiryRequestKey?: string;
   @IsOptional() @IsString() @MaxLength(100) inquiryId?: string;
@@ -47,13 +56,21 @@ export class CreateReservationDto {
   @IsISO8601() startAt!: string;
   @IsISO8601() endAt!: string;
   @Type(() => Number) @IsInt() @Min(1) @Max(10000) guestCount!: number;
-  @IsString() @IsNotEmpty() @MaxLength(1000) purpose!: string;
+  @IsOptional() @IsString() @MaxLength(1000) purpose?: string;
   @IsString() @IsNotEmpty() @MaxLength(200) customerName!: string;
   @IsEmail() @MaxLength(320) customerEmail!: string;
   @IsString() @IsNotEmpty() @MaxLength(50) customerPhone!: string;
   @IsOptional() @IsString() @MaxLength(200) companyName?: string;
   @IsOptional() @IsString() @MaxLength(2000) specialRequests?: string;
   @IsOptional() @IsString() @MaxLength(2000) notes?: string;
+}
+
+export class ReservationQuoteDto {
+  @IsString() @IsNotEmpty() @MaxLength(100) branchId!: string;
+  @IsString() @IsNotEmpty() @MaxLength(100) roomId!: string;
+  @IsISO8601() startAt!: string;
+  @IsISO8601() endAt!: string;
+  @Type(() => Number) @IsInt() @Min(1) @Max(10000) guestCount!: number;
 }
 
 export class ReservationReasonDto {
@@ -80,6 +97,7 @@ export class ReservationSpaceDto {
   @IsString() @IsNotEmpty() @MaxLength(200) name!: string;
   @IsIn([
     'MEETING_ROOM',
+    'COMBINED_MEETING_ROOM',
     'CONFERENCE_ROOM',
     'COWORKING_DESK',
     'PRIVATE_OFFICE',
@@ -87,6 +105,7 @@ export class ReservationSpaceDto {
     'OTHER',
   ])
   type!: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(1000) @ArrayUnique() @IsString({ each: true }) @MaxLength(100, { each: true }) roomIds?: string[];
   @IsString() @MaxLength(50) floor!: string;
   @Type(() => Number) @IsInt() @Min(1) @Max(10000) capacity!: number;
   @IsOptional() @IsString() @MaxLength(1000) description?: string;
@@ -95,6 +114,13 @@ export class ReservationSpaceDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   hourlyRate?: number;
+  @IsOptional() @IsIn(['HOURLY', 'PACKAGE']) pricingModel?: string;
+  @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) packagePrice?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1440) includedDurationMinutes?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1440) extensionIntervalMinutes?: number;
+  @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) extensionPrice?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1440) maxExtensionMinutes?: number;
+  @IsOptional() @IsBoolean() extensionsAllowed?: boolean;
   @IsOptional()
   @Type(() => Number)
   @IsInt()

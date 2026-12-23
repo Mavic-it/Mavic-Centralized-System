@@ -45,9 +45,13 @@ import {
   reservationRequest,
   qs,
   type Booking,
+  type Appointment,
   type Branch,
   type Detail,
   type Page,
+  type ReservationQuote,
+  type SalesReportPeriod,
+  type SalesReportResponse,
   type Space,
   type Summary,
 } from "./types";
@@ -58,13 +62,20 @@ import { SpaceImageInput } from "./space-image-input";
 import { SpaceGallery } from "./space-gallery";
 import { PaymentAccountSettings } from "./payment-account-settings";
 import { PaymentVerificationPanel } from "./payment-verification-panel";
+import { ReservationPaymentTable } from "./reservation-payment-table";
+import type { PaymentQueueRow } from "./payment-types";
+import { reservationPaymentReviewHref } from "./payment-review-navigation";
+import { SalesReportPanel, salesReportRange } from "./sales-report";
 
-type Section = "calendar" | "list" | "spaces" | "reports" | "settings" | "payments";
+type Section = "calendar" | "list" | "spaces" | "reports" | "settings";
 type CalendarView = "month" | "week" | "day";
+type ReservationType = "ALL" | "OCULAR" | "VISIT" | "MEETING" | "COWORKING" | "PRIVATE" | "OTHER";
+const reservationTypes: Exclude<ReservationType, "ALL">[] = [
+  "OCULAR", "VISIT", "MEETING", "COWORKING", "PRIVATE", "OTHER",
+];
 const sections: { key: Section; label: string; href: string }[] = [
   { key: "calendar", label: "Reservation calendar", href: "/reservations" },
   { key: "list", label: "All reservations", href: "/reservations/list" },
-  { key: "payments", label: "Payment Verification", href: "/reservations/payments" },
   {
     key: "spaces",
     label: "Spaces & availability",
@@ -73,10 +84,12 @@ const sections: { key: Section; label: string; href: string }[] = [
   { key: "reports", label: "Reports", href: "/reservations/reports" },
   { key: "settings", label: "Settings", href: "/reservations/settings" },
 ];
+export const reservationNavigationSections = sections;
 const emptySummary: Summary = {
   today: 0,
   upcoming: 0,
   pending: 0,
+  awaitingPaymentVerification: 0,
   checkedIn: 0,
   completed: 0,
   availableSpaces: 0,
@@ -148,7 +161,8 @@ const weekdayOptions = [
   { value: 7, label: "Sunday" },
 ];
 const purposeTypeFor = (purpose: string) => {
-  const value = purpose.toLowerCase();
+  const value = purpose.trim().toLowerCase();
+  if (!value) return "";
   if (value.includes("ocular") || value.includes("eye")) return "OCULAR";
   if (value.includes("visit") || value.includes("inquir")) return "VISIT";
   if (value.includes("meeting")) return "MEETING";
@@ -168,17 +182,19 @@ function Modal({
   title,
   onClose,
   children,
+  className,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  className?: string;
 }) {
   return (
     <AppModal
       onClose={onClose}
       presentation="drawer"
       aria-label={title}
-      className={s.drawerModal}
+      className={`${s.drawerModal} ${className ?? ""}`}
     >
       <header data-drawer-header="" className={s.dialogHeader}>
         <h2>{title}</h2>
@@ -215,6 +231,7 @@ export function BookingCalendar({
   onDateSelect: (date: string) => void;
   showBranch: boolean;
 }) {
+  const [openDay, setOpenDay] = useState<string | null>(null);
   const first = useMemo(() => {
     const d = new Date(`${date}T00:00:00Z`);
     if (view === "month") {
@@ -257,9 +274,15 @@ export function BookingCalendar({
                 <button
                   type="button"
                   className={s.dayNumber}
-                  aria-label={`Select ${dateLabel(manilaIso(d, "12:00"), { weekday: "long", month: "long", day: "numeric" })}`}
+                  aria-label={bookings.length
+                    ? `View ${bookings.length} bookings on ${dateLabel(manilaIso(d, "12:00"), { weekday: "long", month: "long", day: "numeric" })}`
+                    : `Create a reservation on ${dateLabel(manilaIso(d, "12:00"), { weekday: "long", month: "long", day: "numeric" })}`}
                   aria-pressed={d === selectedDate}
-                  onClick={() => onDateSelect(d)}
+                  onClick={() => {
+                    onDateSelect(d);
+                    if (bookings.length) setOpenDay(d);
+                    else onCreate(d);
+                  }}
                 >
                   {Number(d.slice(-2))}
                 </button>
@@ -275,9 +298,15 @@ export function BookingCalendar({
               <button
                 type="button"
                 className={s.dayCreateArea}
-                onClick={() => onCreate(d)}
-                aria-label={`Create reservation on ${dateLabel(manilaIso(d, "12:00"), { weekday: "long", month: "long", day: "numeric" })}`}
-                title="Create reservation on this day"
+                onClick={() => {
+                  onDateSelect(d);
+                  if (bookings.length) setOpenDay(d);
+                  else onCreate(d);
+                }}
+                aria-label={bookings.length
+                  ? `View all ${bookings.length} bookings on ${dateLabel(manilaIso(d, "12:00"), { weekday: "long", month: "long", day: "numeric" })}`
+                  : `Create reservation on ${dateLabel(manilaIso(d, "12:00"), { weekday: "long", month: "long", day: "numeric" })}`}
+                title={bookings.length ? "View bookings for this day" : "Create reservation on this day"}
               />
               {bookings.slice(0, view === "month" ? 3 : 30).map((b) => (
                 <button
@@ -301,12 +330,57 @@ export function BookingCalendar({
                 </button>
               ))}
               {view === "month" && bookings.length > 3 && (
-                <small className={s.more}>+{bookings.length - 3} more</small>
+                <button
+                  type="button"
+                  className={s.more}
+                  aria-haspopup="dialog"
+                  aria-label={`Show all ${bookings.length} bookings on ${dateLabel(manilaIso(d, "12:00"), { weekday: "long", month: "long", day: "numeric" })}`}
+                  onClick={() => setOpenDay(d)}
+                >
+                  +{bookings.length - 3} more
+                </button>
               )}
             </section>
           );
         })}
       </div>
+      {openDay && (
+        <Modal
+          title={`Bookings · ${dateLabel(manilaIso(openDay, "12:00"), { weekday: "long", month: "long", day: "numeric", year: "numeric" })}`}
+          onClose={() => setOpenDay(null)}
+          className={s.dayBookingsDrawer}
+        >
+          <div className={s.dayBookingsSummary}>
+            {items.filter((item) => localDay(item.startAt) === openDay).length} reservations on this day
+          </div>
+          <div className={s.dayBookingsList}>
+            {items
+              .filter((item) => localDay(item.startAt) === openDay)
+              .sort((a, b) => a.startAt.localeCompare(b.startAt))
+              .map((booking) => (
+                <button
+                  type="button"
+                  key={booking.id}
+                  className={`${s.dayBooking} ${statusClass(booking.status)} ${purposeClass(booking.purpose)}`}
+                  onClick={() => {
+                    setOpenDay(null);
+                    onSelect(booking.id);
+                  }}
+                  aria-label={`${timeLabel(booking.startAt)} to ${timeLabel(booking.endAt)}, ${booking.customerName || "Unnamed customer"}, ${booking.purpose}, ${statusLabel(booking.status)}`}
+                >
+                  <span className={s.dayBookingTime}>
+                    {timeLabel(booking.startAt)} – {timeLabel(booking.endAt)}
+                  </span>
+                  <strong>{booking.customerName || "Unnamed customer"}</strong>
+                  <span>{booking.purpose}</span>
+                  <span>{booking.roomName ?? "No space assigned"}</span>
+                  {showBranch && <span>{booking.branchName}</span>}
+                  <span className={s.dayBookingStatus}>{statusLabel(booking.status)}</span>
+                </button>
+              ))}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -344,6 +418,7 @@ export default function ReservationsWorkspace({
       ? requestedView
       : "month";
   });
+  const [calendarType, setCalendarType] = useState<ReservationType>("ALL");
   const [rangeStart, setRangeStart] = useState(
     () =>
       searchParams.get("from") ?? move(localDay(new Date().toISOString()), -30),
@@ -359,8 +434,43 @@ export default function ReservationsWorkspace({
       page: 1,
       pageSize: 20,
     });
+  const [paymentLookup, setPaymentLookup] = useState<{
+    key: string;
+    rows: PaymentQueueRow[];
+    loading: boolean;
+    error: string;
+  }>({ key: "", rows: [], loading: true, error: "" });
+  const [paymentRefresh, setPaymentRefresh] = useState(0);
+  const paymentLookupKey = JSON.stringify([
+    branchId,
+    bookings.items.map((booking) => booking.id),
+    paymentRefresh,
+  ]);
+  const currentPaymentLookup = !bookings.items.length
+    ? { key: paymentLookupKey, rows: [], loading: false, error: "" }
+    : paymentLookup.key === paymentLookupKey
+      ? paymentLookup
+      : { key: paymentLookupKey, rows: [], loading: true, error: "" };
   const [summary, setSummary] = useState<Summary>(emptySummary),
     [reports, setReports] = useState<Record<string, unknown>[]>([]);
+  const [salesReportPeriod, setSalesReportPeriod] = useState<SalesReportPeriod>("month");
+  const [salesReportDate, setSalesReportDate] = useState(() => localDay(new Date().toISOString()));
+  const [salesReportPage, setSalesReportPage] = useState(1);
+  const [salesReport, setSalesReport] = useState<SalesReportResponse | null>(null);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const calendarBookings = useMemo(() => {
+    const visibleAppointments = status ? appointments.filter((appointment) => appointment.status === status) : appointments;
+    const combined = [...bookings.items, ...visibleAppointments.map((appointment): Booking => ({
+      id: `appointment:${appointment.id}`, reference: appointment.reference,
+      branchId: appointment.branchId, branchName: appointment.branchName,
+      roomName: appointment.roomName, status: appointment.status,
+      startAt: appointment.startAt, endAt: appointment.endAt,
+      purpose: appointment.appointmentType.replaceAll("_", " "),
+      appointmentType: appointment.appointmentType, customerName: appointment.customerName,
+      guestCount: appointment.visitorCount, amount: 0, paymentStatus: "UNPAID",
+    }))];
+    return calendarType === "ALL" ? combined : combined.filter((booking) => purposeTypeFor(booking.purpose) === calendarType);
+  }, [bookings.items, appointments, calendarType, status]);
   const [loading, setLoading] = useState(true),
     [error, setError] = useState("");
   const [createDate, setCreateDate] = useState<string | null>(null),
@@ -369,6 +479,8 @@ export default function ReservationsWorkspace({
     [reasonAction, setReasonAction] = useState<string | null>(null),
     [reasonDraft, setReasonDraft] = useState("");
   const detailId = searchParams.get("reservationId");
+  const appointmentId = searchParams.get("appointmentId");
+  const [appointmentDetail, setAppointmentDetail] = useState<{ id: string; record: Record<string, unknown>; events: { action: string; reason?: string | null; createdAt: string }[] } | null>(null);
   const [loadedDetail, setLoadedDetail] = useState<{
     id: string;
     value: Detail;
@@ -381,6 +493,9 @@ export default function ReservationsWorkspace({
   const [spaceDialog, setSpaceDialog] = useState(false),
     [editingSpace, setEditingSpace] = useState<Space | null>(null),
     [blockSpace, setBlockSpace] = useState<Space | null>(null),
+    [spacePricingModel, setSpacePricingModel] = useState<"HOURLY" | "PACKAGE">("HOURLY"),
+    [spaceType, setSpaceType] = useState("MEETING_ROOM"),
+    [spaceBranchId, setSpaceBranchId] = useState(""),
     [settings, setSettings] = useState({
       autoConfirm: false,
       minAdvanceMinutes: 0,
@@ -394,6 +509,8 @@ export default function ReservationsWorkspace({
     [refresh, setRefresh] = useState(0),
     [review, setReview] = useState(false);
   const [purposeType, setPurposeType] = useState("");
+  const [draftQuote, setDraftQuote] = useState<{ key: string; value: ReservationQuote } | null>(null);
+  const [draftQuoteError, setDraftQuoteError] = useState<{ key: string; message: string } | null>(null);
   const [draft, setDraft] = useState({
     branchId: "",
     roomId: "",
@@ -472,6 +589,21 @@ export default function ReservationsWorkspace({
     };
   }, [detailId]);
 
+  useEffect(() => {
+    if (!appointmentId) return;
+    let active = true;
+    reservationRequest<{ record: Record<string, unknown>; events: { action: string; reason?: string | null; createdAt: string }[] }>(`/appointments/${encodeURIComponent(appointmentId)}`)
+      .then(({ record, events }) => { if (active) setAppointmentDetail({ id: appointmentId, record, events }); })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        const message = cause instanceof Error ? cause.message : "Could not open appointment.";
+        setError(message);
+        notifyError(message);
+        replaceWorkspaceSearchParams({ appointmentId: null });
+      });
+    return () => { active = false; };
+  }, [appointmentId]);
+
   const [seenReservationQuery, setSeenReservationQuery] = useState(searchQuery);
   if (seenReservationQuery !== searchQuery) {
     setSeenReservationQuery(searchQuery);
@@ -494,6 +626,13 @@ export default function ReservationsWorkspace({
   }
 
   const windowRange = useMemo(() => {
+    if (section === "reports") {
+      const range = salesReportRange(salesReportDate, salesReportPeriod);
+      return {
+        from: manilaIso(range.from, "00:00"),
+        to: manilaIso(range.to, "00:00"),
+      };
+    }
     if (section === "calendar") {
       const first = view === "month" ? `${date.slice(0, 7)}-01` : date;
       const start =
@@ -514,12 +653,13 @@ export default function ReservationsWorkspace({
       from: manilaIso(rangeStart, "00:00"),
       to: manilaIso(move(rangeEnd, 1), "00:00"),
     };
-  }, [section, view, date, rangeStart, rangeEnd]);
+  }, [section, view, date, rangeStart, rangeEnd, salesReportDate, salesReportPeriod]);
   function changeBranch(value: string) {
     setBranchId(value);
     setPage(1);
+    setSalesReportPage(1);
   }
-  const requestKey = JSON.stringify([section, branchId, status, appliedSearch, windowRange.from, windowRange.to, page]);
+  const requestKey = JSON.stringify([section, branchId, status, appliedSearch, windowRange.from, windowRange.to, page, salesReportPeriod, salesReportDate, salesReportPage]);
   const [loadedKey, setLoadedKey] = useState("");
   const [loadError, setLoadError] = useState("");
   const loadGeneration = useRef(0);
@@ -530,25 +670,29 @@ export default function ReservationsWorkspace({
     setLoading(true);
     setLoadError("");
     try {
-      const hasWorkspaceData = section !== "settings" && section !== "payments";
-      const [access, branchRows, policy, spaceRows, metricRows, bookingRows, reportRows] =
+      const hasWorkspaceData = section !== "settings";
+      const [access, branchRows, policy, spaceRows, metricRows, bookingRows, appointmentRows, reportRows, salesReportRows] =
         await Promise.all([
           canManage ? loadWorkspaceBranchAccess() : Promise.resolve(null),
           reservationRequest<Branch[]>(section === "settings" ? "/payment-accounts/branches" : "/branches"),
-          branchId && section !== "payments"
+          branchId
             ? reservationRequest<typeof settings>(`/settings${qs({ branchId })}`)
             : Promise.resolve(null),
           hasWorkspaceData
             ? reservationRequest<Space[]>(`/spaces${qs({ branchId })}`)
             : Promise.resolve(null),
-          hasWorkspaceData
-            ? reservationRequest<Summary>(`/summary${qs({ branchId })}`)
-            : Promise.resolve(null),
+          reservationRequest<Summary>(`/summary${qs({ branchId })}`),
           section === "calendar" || section === "list"
             ? reservationRequest<Page<Booking>>(`${section === "calendar" ? "/calendar" : ""}${qs({ branchId, status, search: appliedSearch, from: windowRange.from, to: windowRange.to, page })}`)
             : Promise.resolve(null),
+          section === "calendar"
+            ? reservationRequest<Appointment[]>(`/appointments${qs({ branchId, from: windowRange.from, to: windowRange.to })}`)
+            : Promise.resolve(null),
           section === "reports"
             ? reservationRequest<Record<string, unknown>[]>(`/reports${qs({ branchId, from: windowRange.from, to: windowRange.to })}`)
+            : Promise.resolve(null),
+          section === "reports"
+            ? reservationRequest<SalesReportResponse>(`/reports/sales${qs({ branchId, from: windowRange.from, to: windowRange.to, period: salesReportPeriod, page: salesReportPage, pageSize: 25 })}`)
             : Promise.resolve(null),
         ]);
       if (!current()) return;
@@ -558,14 +702,16 @@ export default function ReservationsWorkspace({
       if (spaceRows) setSpaces(spaceRows);
       if (metricRows) setSummary(metricRows);
       if (bookingRows) setBookings(bookingRows);
+      if (appointmentRows) setAppointments(appointmentRows);
       if (reportRows) setReports(reportRows);
+      if (salesReportRows) setSalesReport(salesReportRows);
       setLoadedKey(requestKey);
     } catch (e) {
       if (current()) setLoadError(e instanceof Error ? e.message : "Unable to load reservations.");
     } finally {
       if (current()) setLoading(false);
     }
-  }, [canManage, branchId, status, appliedSearch, windowRange.from, windowRange.to, page, section, requestKey]);
+  }, [canManage, branchId, status, appliedSearch, windowRange.from, windowRange.to, page, section, salesReportPeriod, salesReportPage, requestKey]);
   useEffect(() => {
     if (section !== "list") return;
     return scheduleDebouncedSearch(search, appliedSearch, (nextSearch) => {
@@ -578,7 +724,68 @@ export default function ReservationsWorkspace({
     const generationRef = loadGeneration;
     return () => { window.clearTimeout(timer); generationRef.current++; };
   }, [load, refresh]);
+  useEffect(() => {
+    if (section !== "list") return;
+    const reservationIds = bookings.items.map((booking) => booking.id);
+    const key = JSON.stringify([branchId, reservationIds, paymentRefresh]);
+    if (!reservationIds.length) return;
+
+    let active = true;
+    const params = new URLSearchParams();
+    if (branchId) params.set("branchId", branchId);
+    reservationIds.forEach((id) => params.append("reservationIds", id));
+    params.set("page", "1");
+    reservationRequest<PaymentQueueRow[]>(
+      `/payment-verifications?${params.toString()}`,
+    )
+      .then((rows) => {
+        if (active) setPaymentLookup({ key, rows, loading: false, error: "" });
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setPaymentLookup({
+          key,
+          rows: [],
+          loading: false,
+          error:
+            cause instanceof Error
+              ? cause.message
+              : "Unable to load payment verification details.",
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [section, branchId, bookings.items, paymentRefresh]);
+  const quoteKey = JSON.stringify([draft.branchId, draft.roomId, draft.date, draft.start, draft.end, draft.guestCount]);
+  const selectedDraftSpace = spaces.find((space) => space.id === draft.roomId);
+  const spaceOptionalForPurpose = !editingBooking && ["OCULAR", "VISIT", "OTHER"].includes(purposeType);
+  const standaloneAppointment = spaceOptionalForPurpose && !draft.roomId;
+  useEffect(() => {
+    if (!review || !draft.roomId || !draft.date || !draft.start || !draft.end) return;
+    let active = true;
+    reservationRequest<ReservationQuote>("/quote", {
+      method: "POST",
+      body: JSON.stringify({
+        branchId: draft.branchId,
+        roomId: draft.roomId,
+        startAt: manilaIso(draft.date, draft.start),
+        endAt: manilaIso(draft.date, draft.end),
+        guestCount: Number(draft.guestCount),
+      }),
+    }).then((value) => {
+      if (active) setDraftQuote({ key: quoteKey, value });
+    }).catch((cause: unknown) => {
+      if (active) setDraftQuoteError({ key: quoteKey, message: cause instanceof Error ? cause.message : "Could not calculate the reservation price." });
+    });
+    return () => { active = false; };
+  }, [review, draft.branchId, draft.roomId, draft.date, draft.start, draft.end, draft.guestCount, quoteKey]);
   const reload = () => setRefresh((v) => v + 1);
+  const openPaymentReview = (paymentId: string) => {
+    router.push(
+      reservationPaymentReviewHref(searchQuery, paymentId, branchId),
+    );
+  };
   const openCreate = (onDate = date) => {
     setConversionInquiryId(undefined);setConversionRequestKey(undefined);
     const targetBranchId = branchId;
@@ -603,11 +810,17 @@ export default function ReservationsWorkspace({
     }));
     setPurposeType("");
     setReview(false);
+    setDraftQuote(null);
+    setDraftQuoteError(null);
     setEditingBooking(false);
     setEditingId(null);
     setCreateDate(selectedDate);
   };
   const openDetail = (id: string) => {
+    if (id.startsWith("appointment:")) {
+      replaceWorkspaceSearchParams({ appointmentId: id.slice("appointment:".length) });
+      return;
+    }
     setDetailId(id);
     setDetail(null);
   };
@@ -644,6 +857,8 @@ export default function ReservationsWorkspace({
     setEditingBooking(true);
     setEditingId(String(r.id));
     setReview(false);
+    setDraftQuote(null);
+    setDraftQuoteError(null);
     setCreateDate("edit");
   };
   const mutate = async (
@@ -690,7 +905,7 @@ export default function ReservationsWorkspace({
       }
       setError("");
     }
-    if (!review && !editingBooking) {
+    if (!review) {
       setBusy(true);
       setError("");
       try {
@@ -720,6 +935,33 @@ export default function ReservationsWorkspace({
       specialRequests: draft.specialRequests,
       notes: draft.notes,
     };
+    if (standaloneAppointment) {
+      const appointmentNotes = [
+        purposeType === "OTHER" ? draft.purpose.trim() : "",
+        draft.specialRequests.trim(),
+        draft.notes.trim(),
+      ].filter(Boolean).join("\n\n");
+      if (appointmentNotes.length > 2000) {
+        showError("Appointment notes must be 2,000 characters or fewer.");
+        return;
+      }
+      const appointmentSaved = await mutate("/appointments", {
+        branchId: draft.branchId,
+        appointmentType: purposeType === "OCULAR" ? "OCULAR" : purposeType === "VISIT" ? "OFFICE_VISIT" : "OTHER",
+        customerName: draft.customerName,
+        customerEmail: draft.customerEmail,
+        customerPhone: draft.customerPhone,
+        startAt: payload.startAt,
+        endAt: payload.endAt,
+        visitorCount: payload.guestCount,
+        notes: appointmentNotes || undefined,
+      }, "POST", "Appointment created.");
+      if (appointmentSaved) {
+        setCreateDate(null);
+        setReview(false);
+      }
+      return;
+    }
     const ok = await mutate(
       editingBooking ? `/${encodeURIComponent(editingId ?? "")}` : "",
       payload,
@@ -828,7 +1070,6 @@ export default function ReservationsWorkspace({
   const tabIcons = {
     calendar: CalendarDays,
     list: ClipboardList,
-    payments: BadgeCheck,
     spaces: DoorOpen,
     reports: ChartNoAxesCombined,
     settings: Settings2,
@@ -890,7 +1131,7 @@ export default function ReservationsWorkspace({
           </Link>
         ))}
       </nav>
-      {section !== "settings" && section !== "payments" && <div className={s.metrics}>
+      {section !== "settings" && <div className={s.metrics}>
         {(
           [
             ["Today", summary.today],
@@ -943,7 +1184,7 @@ export default function ReservationsWorkspace({
                 {section === "calendar"
                   ? "Choose a day or select a reservation to view details."
                   : section === "list"
-                    ? "Search, review and manage branch reservations."
+                    ? "Review reservations and their latest submitted payment details together."
                     : section === "spaces"
                       ? "Reservable rooms and their current capacity and rates."
                       : section === "reports"
@@ -985,6 +1226,9 @@ export default function ReservationsWorkspace({
               className={s.primary}
               onClick={() => {
                 setEditingSpace(null);
+                setSpacePricingModel("HOURLY");
+                setSpaceType("MEETING_ROOM");
+                setSpaceBranchId(branchId || branches[0]?.id || "");
                 setSpaceDialog(true);
               }}
             >
@@ -1044,7 +1288,7 @@ export default function ReservationsWorkspace({
               </FormLayout>
             </>
           )}
-          {(section === "list" || section === "reports") && (
+          {section === "list" && (
             <>
               <label>
                 From
@@ -1071,9 +1315,9 @@ export default function ReservationsWorkspace({
             </>
           )}
         </div>
-        {loadError && <div className={s.error} role="alert">{loadError} <button type="button" onClick={reload}>Try again</button></div>}
+        {loadError && section !== "reports" && <div className={s.error} role="alert">{loadError} <button type="button" onClick={reload}>Try again</button></div>}
         {loading && loadedKey === requestKey && <p role="status">Updating reservations...</p>}
-        {contentLoading && section !== "calendar" ? (
+        {contentLoading && section !== "calendar" && section !== "reports" ? (
           <ReservationSectionSkeleton section={section} view={view} />
         ) : null}
         {section === "calendar" && (
@@ -1113,11 +1357,23 @@ export default function ReservationsWorkspace({
                   </button>
                 ))}
               </div>
+              <label className={s.calendarTypeFilter}>
+                Reservation type
+                <select
+                  value={calendarType}
+                  onChange={(event) => setCalendarType(event.target.value as ReservationType)}
+                >
+                  <option value="ALL">All types</option>
+                  {reservationTypes.map((type) => (
+                    <option key={type} value={type}>{purposeLabels[type]}</option>
+                  ))}
+                </select>
+              </label>
             </div>
             {contentLoading ? <ReservationSectionSkeleton section="calendar" view={view} /> : !loadError && <BookingCalendar
               date={date}
               view={view}
-              items={bookings.items}
+              items={calendarBookings}
               onSelect={openDetail}
               onCreate={openCreate}
               selectedDate={date}
@@ -1143,57 +1399,30 @@ export default function ReservationsWorkspace({
             </div>
             {!contentLoading && !loadError && bookings.total > bookings.items.length && (
               <p className={s.notice}>
-                Showing the first {bookings.items.length} reservations. Narrow the
-                branch, space, or status filter to see the rest.
+                Showing {bookings.items.length} of {bookings.total} reservations in this period. Narrow the
+                branch or status filter to see the rest.
               </p>
             )}
-            {!contentLoading && !loadError && bookings.total === 0 && (
+            {!contentLoading && !loadError && calendarBookings.length === 0 && (
               <p className={s.empty}>
-                No reservations in this period. Select a day to create one.
+                {bookings.items.length === 0
+                  ? "No reservations in this period. Select a day to create one."
+                  : `No ${calendarType === "ALL" ? "matching" : purposeLabels[calendarType].toLowerCase()} reservations in this period.`}
               </p>
             )}
           </>
         )}
         {!contentLoading && !loadError && section === "list" && (
           <>
-            <div className={s.list}>
-              {bookings.items.map((b) => (
-                <button
-                  className={s.bookingRow}
-                  key={b.id}
-                  onClick={() => openDetail(b.id)}
-                >
-                  <span className={s.rowDate}>
-                    {dateLabel(b.startAt, {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                    })}
-                    <small>
-                      {timeLabel(b.startAt)}–{timeLabel(b.endAt)}
-                    </small>
-                  </span>
-                  <span>
-                    <strong>{b.customerName || "Customer not recorded"}</strong>
-                    <small>{b.reference ?? b.id}</small>
-                    {b.source === 'PUBLIC_PORTAL' && <small>Client portal</small>}
-                  </span>
-                  <span>
-                    <strong>{b.purpose}</strong>
-                    <small>
-                      {b.roomName ?? "Space unassigned"} · {b.branchName}
-                    </small>
-                  </span>
-                  <span className={`${s.badge} ${statusClass(b.status)}`}>
-                    {statusLabel(b.status)}
-                  </span>
-                  <span>{money(b.amount)}</span>
-                </button>
-              ))}
-            </div>
-            {!bookings.items.length && (
-              <p className={s.empty}>No reservations match these filters.</p>
-            )}
+            <ReservationPaymentTable
+              bookings={bookings.items}
+              payments={currentPaymentLookup.rows}
+              paymentLoading={currentPaymentLookup.loading}
+              paymentError={currentPaymentLookup.error}
+              onOpenReservation={openDetail}
+              onReviewPayment={openPaymentReview}
+              onRetryPayments={() => setPaymentRefresh((value) => value + 1)}
+            />
             <div data-table-pagination="" className={s.pagination}>
               <span>
                 {bookings.total} reservations · Page {page}
@@ -1217,64 +1446,94 @@ export default function ReservationsWorkspace({
               canManage={canManage}
               onEdit={(space) => {
                 setEditingSpace(space);
+                setSpacePricingModel(space.pricingModel ?? "HOURLY");
+                setSpaceType(space.type);
+                setSpaceBranchId(space.branchId);
                 setSpaceDialog(true);
               }}
               onBlock={setBlockSpace}
             />
           </>
         )}
-        {!contentLoading && !loadError && section === "reports" && (
+        {section === "reports" && (
           <>
-            <div className={s.sectionActions}>
-              <button
-                className={s.secondary}
-                onClick={() => {
-                  const header =
-                    "Branch,Category,Reservations,Confirmed,Cancelled,No-show,Reservation value,Recorded payments";
-                  const lines = reports.map((r) =>
-                    [
-                      r.branch,
-                      r.category,
-                      r.total,
-                      r.confirmed,
-                      r.cancelled,
-                      r.noShow,
-                      r.bookedValue,
-                      r.recordedPayments,
-                    ]
-                      .map((v) => `"${String(v ?? "").replaceAll('"', '""')}"`)
-                      .join(","),
-                  );
-                  const blob = new Blob([[header, ...lines].join("\n")], {
-                    type: "text/csv",
-                  });
-                  const a = document.createElement("a");
-                  a.href = URL.createObjectURL(blob);
-                  a.download = "reservation-report.csv";
-                  a.click();
-                  URL.revokeObjectURL(a.href);
-                }}
-              >
-                <Download size={16} /> Export CSV
-              </button>
-            </div>
-            <div className={s.reportList}>
-              {reports.map((r, i) => (
-                <article key={i} className={s.reportRow}>
-                  <strong>{String(r.category)}</strong>
-                  <span>{String(r.branch)}</span>
-                  <span>{String(r.total)} reservations</span>
-                  <span>Booked {money(Number(r.bookedValue))}</span>
-                  <span>Recorded {money(Number(r.recordedPayments))}</span>
-                </article>
-              ))}
-            </div>
-            {!reports.length && (
-              <p className={s.empty}>No report data in this date range.</p>
+            <SalesReportPanel
+              period={salesReportPeriod}
+              anchorDate={salesReportDate}
+              report={salesReport}
+              loading={contentLoading}
+              error={loadError}
+              onPeriodChange={(period) => { setSalesReportPeriod(period); setSalesReportPage(1); }}
+              onAnchorDateChange={(nextDate) => { setSalesReportDate(nextDate); setSalesReportPage(1); }}
+              onPageChange={setSalesReportPage}
+              onOpenReservation={openDetail}
+            />
+            {!contentLoading && !loadError && (
+              <section className={s.panel} aria-labelledby="reservation-activity-heading">
+                <div className={s.panelHead}>
+                  <h2 id="reservation-activity-heading">Reservation activity summary</h2>
+                  <p>Bookings grouped by branch for the selected period.</p>
+                </div>
+                <div className={s.sectionActions}>
+                  <button
+                    className={s.secondary}
+                    onClick={() => {
+                      const header =
+                        "Branch,Category,Reservations,Confirmed,Cancelled,No-show,Reservation value,Recorded payments";
+                      const lines = reports.map((r) =>
+                        [
+                          r.branch,
+                          r.category,
+                          r.total,
+                          r.confirmed,
+                          r.cancelled,
+                          r.noShow,
+                          r.bookedValue,
+                          r.recordedPayments,
+                        ]
+                          .map((v) => `"${String(v ?? "").replaceAll('"', '""')}"`)
+                          .join(","),
+                      );
+                      const blob = new Blob([[header, ...lines].join("\n")], {
+                        type: "text/csv",
+                      });
+                      const a = document.createElement("a");
+                      a.href = URL.createObjectURL(blob);
+                      a.download = "reservation-report.csv";
+                      a.click();
+                      URL.revokeObjectURL(a.href);
+                    }}
+                  >
+                    <Download size={16} /> Export CSV
+                  </button>
+                </div>
+                <div className={s.reportList}>
+                  {reports.map((r, i) => (
+                    <article key={i} className={s.reportRow}>
+                      <strong>{String(r.category)}</strong>
+                      <span>{String(r.branch)}</span>
+                      <span>{String(r.total)} reservations</span>
+                      <span>Booked {money(Number(r.bookedValue))}</span>
+                      <span>Recorded {money(Number(r.recordedPayments))}</span>
+                    </article>
+                  ))}
+                </div>
+                {!reports.length && (
+                  <p className={s.empty}>No reservation activity for this period.</p>
+                )}
+              </section>
             )}
           </>
         )}
-        {!contentLoading && !loadError && section === "payments" && <PaymentVerificationPanel branchId={branchId} />}
+        {section === "list" && searchParams.has("paymentId") && (
+          <PaymentVerificationPanel
+            branchId={branchId}
+            embedded
+            onDecisionSaved={() =>
+              setPaymentRefresh((value) => value + 1)
+            }
+          />
+        )}
         {!contentLoading && !loadError && section === "settings" && (
           <>
             <PaymentAccountSettings branchId={branchId} branches={branches} />
@@ -1516,8 +1775,8 @@ export default function ReservationsWorkspace({
                 ? "Review changes"
                 : "Edit reservation"
               : review
-                ? "Review reservation"
-                : "New reservation"
+                ? standaloneAppointment ? "Review appointment" : "Review reservation"
+                : standaloneAppointment ? "New appointment" : "New reservation"
           }
           onClose={() => setCreateDate(null)}
         >
@@ -1529,12 +1788,41 @@ export default function ReservationsWorkspace({
             )}
             {!review ? (
               <>
+                <label>
+                  <FieldLabel>Purpose</FieldLabel>
+                  <select
+                    value={purposeType}
+                    onChange={(e) => {
+                      const nextType = e.target.value;
+                      setPurposeType(nextType);
+                      if (nextType !== "OTHER")
+                        setDraft({ ...draft, purpose: purposeLabels[nextType] ?? "" });
+                      else if (purposeType !== "OTHER")
+                        setDraft({ ...draft, purpose: "" });
+                    }}
+                  >
+                    <option value="">No purpose selected</option>
+                    <option value="OCULAR">Ocular</option>
+                    <option value="VISIT">Visit</option>
+                    <option value="MEETING">Meeting</option>
+                    <option value="COWORKING">Coworking</option>
+                    <option value="PRIVATE">Private</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </label>
+                {purposeType === "OTHER" && (
+                  <label>
+                    <FieldLabel required={true}>Specify purpose</FieldLabel>
+                    <input required maxLength={1000} value={draft.purpose} onChange={(e) => setDraft({ ...draft, purpose: e.target.value })} placeholder="Enter the reservation purpose" />
+                  </label>
+                )}
+                {spaceOptionalForPurpose && <p className={s.timeHint}>You can continue without a space. This will be saved as a standalone appointment and will not reserve room or coworking capacity.</p>}
                 <h3>
-                  <CalendarDays size={17} /> Reservation details
+                  <CalendarDays size={17} /> {standaloneAppointment ? "Appointment details" : "Reservation details"}
                 </h3>
                 <div className={s.formGrid}>
                   <label>
-                    <FieldLabel required={true}>Branch</FieldLabel>
+                    <FieldLabel required={true}>Branch Location</FieldLabel>
                     <select
                       required
                       value={draft.branchId}
@@ -1580,16 +1868,16 @@ export default function ReservationsWorkspace({
                     </select>
                   </label>
                   <label>
-                    <FieldLabel required={true}>Space</FieldLabel>
+                    <FieldLabel required={!spaceOptionalForPurpose}>Type or Services</FieldLabel>
                     <select
-                      required
+                      required={!spaceOptionalForPurpose}
                       value={draft.roomId}
                       onChange={(e) =>
                         setDraft({ ...draft, roomId: e.target.value })
                       }
                     >
-                      <option value="" disabled>
-                        Choose a space
+                      <option value="">
+                        {spaceOptionalForPurpose ? "No space needed — appointment only" : "Choose a space"}
                       </option>
                       {spaces
                         .filter(
@@ -1607,7 +1895,7 @@ export default function ReservationsWorkspace({
                     </select>
                   </label>
                   <label>
-                    <FieldLabel required={true}>Date</FieldLabel>
+                    <FieldLabel required={true}>Date Reservation</FieldLabel>
                     <input
                       required
                       type="date"
@@ -1647,9 +1935,17 @@ export default function ReservationsWorkspace({
                     <small id="reservation-end-time-hint" className={invalidBookingTime ? s.timeError : s.timeHint} role={invalidBookingTime ? "alert" : undefined}>
                       {invalidBookingTime ? "End time must be later than the start time." : "Choose an end time after the start time."}
                     </small>
+                    {selectedDraftSpace?.pricingModel === "PACKAGE" && (
+                      <small className={s.timeHint}>
+                        Package includes {selectedDraftSpace.includedDurationMinutes ?? 0} minutes.
+                        {selectedDraftSpace.extensionsAllowed
+                          ? ` Extensions add ${money(selectedDraftSpace.extensionPrice ?? 0)} per ${selectedDraftSpace.extensionIntervalMinutes ?? 0} minutes, up to ${selectedDraftSpace.maxExtensionMinutes ?? 0} extra minutes.`
+                          : " Extensions are not enabled for this space."}
+                      </small>
+                    )}
                   </label>
                   <label>
-                    <FieldLabel required={true}>Guests</FieldLabel>
+                    <FieldLabel required={true}>Total No. of Client</FieldLabel>
                     <input
                       required
                       type="number"
@@ -1662,48 +1958,6 @@ export default function ReservationsWorkspace({
                     />
                   </label>
                 </div>
-                <label>
-                  <FieldLabel required={true}>Purpose</FieldLabel>
-                  <select
-                    required
-                    value={purposeType}
-                    onChange={(e) => {
-                      const nextType = e.target.value;
-                      setPurposeType(nextType);
-                      if (nextType !== "OTHER")
-                        setDraft({
-                          ...draft,
-                          purpose: purposeLabels[nextType] ?? "",
-                        });
-                      else if (purposeType !== "OTHER")
-                        setDraft({ ...draft, purpose: "" });
-                    }}
-                  >
-                    <option value="" disabled>
-                      Select a purpose
-                    </option>
-                    <option value="OCULAR">Ocular</option>
-                    <option value="VISIT">Visit</option>
-                    <option value="MEETING">Meeting</option>
-                    <option value="COWORKING">Coworking</option>
-                    <option value="PRIVATE">Private</option>
-                    <option value="OTHER">Other</option>
-                  </select>
-                </label>
-                {purposeType === "OTHER" && (
-                  <label>
-                    <FieldLabel required={true}>Specify purpose</FieldLabel>
-                    <input
-                      required
-                      maxLength={1000}
-                      value={draft.purpose}
-                      onChange={(e) =>
-                        setDraft({ ...draft, purpose: e.target.value })
-                      }
-                      placeholder="Enter the reservation purpose"
-                    />
-                  </label>
-                )}
                 <h3>Customer details</h3>
                 <div className={s.formGrid}>
                   <label>
@@ -1732,6 +1986,9 @@ export default function ReservationsWorkspace({
                     <FieldLabel required={true}>Contact number</FieldLabel>
                     <input
                       required
+                      type="tel"
+                      minLength={8}
+                      maxLength={50}
                       value={draft.customerPhone}
                       onChange={(e) =>
                         setDraft({ ...draft, customerPhone: e.target.value })
@@ -1769,20 +2026,32 @@ export default function ReservationsWorkspace({
                 </p>
                 <p>
                   {spaces.find((space) => space.id === draft.roomId)?.name ??
-                    "Space not selected"}{" "}
+                    (standaloneAppointment ? "Standalone appointment — no space" : "Space not selected")}{" "}
                   · {draft.date} · {draft.start}–{draft.end} ·{" "}
                   {draft.guestCount} guests
                 </p>
                 <p>
-                  Estimated total:{" "}
-                  {money(
-                    (spaces.find((space) => space.id === draft.roomId)
-                      ?.hourlyRate ?? 0) * duration,
-                  )}
+                  {standaloneAppointment
+                    ? "No room or coworking capacity will be reserved, and no space fee will be charged."
+                    : draftQuote?.key === quoteKey
+                    ? <>Estimated total: {money(draftQuote.value.totalAmount)}{draftQuote.value.pricingModel === "PACKAGE" && <> (base {money(draftQuote.value.baseAmount)}{draftQuote.value.extensionAmount > 0 ? ` + extension ${money(draftQuote.value.extensionAmount)}` : ""})</>}</>
+                    : draftQuoteError?.key === quoteKey
+                      ? <span role="alert">Price check failed: {draftQuoteError.message}</span>
+                      : <span role="status">Calculating reservation price…</span>}
                 </p>
+                {!standaloneAppointment && draftQuote?.key === quoteKey && draftQuote.value.pricingModel === "PACKAGE" && (
+                  <p>
+                    Package includes {draftQuote.value.includedDurationMinutes} minutes.
+                    {draftQuote.value.extensionDurationMinutes > 0
+                      ? ` Extension: ${draftQuote.value.extensionDurationMinutes} minutes, ${money(draftQuote.value.extensionAmount)}.`
+                      : " No extension charge for this duration."}
+                    {editingBooking && " Saving this edit recalculates the total using the space’s current pricing."}
+                  </p>
+                )}
                 <p>
-                  Reservation dates, branch access and approval status are
-                  checked by the server when you submit.
+                  {standaloneAppointment
+                    ? "Branch hours, visitor details and appointment dates are checked by the server when you submit."
+                    : "Reservation dates, branch access and approval status are checked by the server when you submit."}
                 </p>
               </div>
             )}
@@ -1799,15 +2068,17 @@ export default function ReservationsWorkspace({
               <button
                 type="submit"
                 className={s.primary}
-                disabled={busy || duration <= 0}
+                disabled={busy || duration <= 0 || (review && !standaloneAppointment && draftQuote?.key !== quoteKey)}
               >
                 {busy
                   ? "Saving…"
                   : review
                     ? editingBooking
                       ? "Save changes"
-                      : "Submit reservation"
-                    : "Review reservation"}
+                      : standaloneAppointment ? "Submit appointment" : "Submit reservation"
+                    : editingBooking
+                      ? "Review changes"
+                      : "Review reservation"}
               </button>
             </div>
           </FormLayout>
@@ -1861,6 +2132,41 @@ export default function ReservationsWorkspace({
           </FormLayout>
         </Modal>
       )}
+      {appointmentId && (
+        <Modal title="Appointment details" onClose={() => replaceWorkspaceSearchParams({ appointmentId: null })}>
+          {!appointmentDetail || appointmentDetail.id !== appointmentId ? <ReservationDetailSkeleton /> : (
+            <div className={s.detail}>
+              <section className={s.detailSummary}>
+                <p className={s.reference}>{String(appointmentDetail.record.reference ?? appointmentId)} · Appointment</p>
+                <div className={s.detailTitle}>
+                  <h3>{String(appointmentDetail.record.customerName ?? "Customer not recorded")}</h3>
+                  <span className={`${s.badge} ${statusClass(String(appointmentDetail.record.status))}`}>{statusLabel(String(appointmentDetail.record.status))}</span>
+                </div>
+              </section>
+              <section className={s.detailSection}>
+                <h4>Appointment details</h4>
+                <dl className={s.detailGrid}>
+                  {[
+                    ["Type", String(appointmentDetail.record.appointmentType ?? "Appointment").replaceAll("_", " ")],
+                    ["Branch", appointmentDetail.record.branchName],
+                    ["Space", appointmentDetail.record.roomName ?? "Unassigned"],
+                    ["Starts", appointmentDetail.record.startAt && `${dateLabel(String(appointmentDetail.record.startAt))} ${timeLabel(String(appointmentDetail.record.startAt))}`],
+                    ["Ends", appointmentDetail.record.endAt && `${dateLabel(String(appointmentDetail.record.endAt))} ${timeLabel(String(appointmentDetail.record.endAt))}`],
+                    ["Visitors", appointmentDetail.record.visitorCount],
+                    ["Contact", appointmentDetail.record.customerPhone],
+                    ["Email", appointmentDetail.record.customerEmail],
+                  ].map(([label, value]) => <div key={String(label)}><dt>{String(label)}</dt><dd>{String(value ?? "—")}</dd></div>)}
+                </dl>
+              </section>
+              {Boolean(appointmentDetail.record.notes) && <section className={s.detailSection}><h4>Notes</h4><p className={s.detailNote}>{String(appointmentDetail.record.notes)}</p></section>}
+              <div className={`${s.dialogActions} ${s.detailActions}`}>
+                {canManage && appointmentDetail.record.status === "PENDING" && <button className={s.primary} onClick={() => void reservationRequest(`/appointments/${encodeURIComponent(appointmentId)}/confirm`, { method: "POST", body: JSON.stringify({}) }).then((value) => { setAppointmentDetail({ id: appointmentId, ...(value as { record: Record<string, unknown>; events: { action: string; reason?: string | null; createdAt: string }[] }) }); reload(); }).catch((cause: unknown) => showError(cause instanceof Error ? cause.message : "Unable to confirm appointment."))}>Confirm appointment</button>}
+                {canManage && ["PENDING", "CONFIRMED"].includes(String(appointmentDetail.record.status)) && <button className={s.dangerButton} onClick={() => { const reason = window.prompt("Reason for cancellation"); if (!reason?.trim()) return; void reservationRequest(`/appointments/${encodeURIComponent(appointmentId)}/cancel`, { method: "POST", body: JSON.stringify({ reason }) }).then((value) => { setAppointmentDetail({ id: appointmentId, ...(value as { record: Record<string, unknown>; events: { action: string; reason?: string | null; createdAt: string }[] }) }); reload(); }).catch((cause: unknown) => showError(cause instanceof Error ? cause.message : "Unable to cancel appointment.")); }}>Cancel appointment</button>}
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
       {detailId && (
         <Modal
           title="Reservation details"
@@ -1890,14 +2196,22 @@ export default function ReservationsWorkspace({
                     {statusLabel(String(detail.record.status))}
                   </span>
                 </div>
+                <div className={`${s.dialogActions} ${s.detailActions}`}>
+                  {canManage && ["PENDING", "CONFIRMED"].includes(String(detail.record.status)) && <button type="button" className={s.secondary} onClick={openEdit}>Edit / extend reservation</button>}
+                  {String(detail.record.status) === "PENDING" && canManage && !detail.record.manual_payment_required && <button className={s.primary} onClick={() => void action("approve")} disabled={busy}>Approve</button>}
+                  {String(detail.record.status) === "CONFIRMED" && <button onClick={() => void action("check-in")} disabled={busy}>Check in</button>}
+                  {String(detail.record.status) === "CHECKED_IN" && <button onClick={() => void action("check-out")} disabled={busy}>Check out</button>}
+                  {canManage && ["PENDING", "CONFIRMED"].includes(String(detail.record.status)) && <button className={s.dangerButton} onClick={() => void action("decline-or-cancel")} disabled={busy}>Decline / cancel</button>}
+                  {String(detail.record.status) === "CONFIRMED" && canManage && <button onClick={() => void action("no-show")} disabled={busy}>Mark no-show</button>}
+                </div>
               </section>
               <section className={s.detailSection}>
                 <h4>Reservation details</h4>
                 <dl className={s.detailGrid}>
                   {[
-                    ["Purpose", detail.record.purpose],
-                    ["Branch", detail.record.branchName],
-                    ["Space", detail.record.roomName ?? "Unassigned"],
+                    ["Purpose", detail.record.purpose || "—"],
+                    ["Branch Location", detail.record.branchName],
+                    ["Type or Services", detail.record.roomName ?? "Unassigned"],
                     [
                       "Starts",
                       detail.record.start_date_time &&
@@ -1935,7 +2249,7 @@ export default function ReservationsWorkspace({
                 </dl>
               </section>
               <section className={s.detailSection}>
-                <h4>Payment</h4>{Boolean(detail.record.manual_payment_required)&&<p>This reservation requires independently verified payment. <Link href="/reservations/payments">Open Payment Verification</Link></p>}
+                <h4>Payment</h4>                {Boolean(detail.record.manual_payment_required)&&<p>This reservation requires independently verified payment. Review its submission from the combined Reservations list.</p>}
                 <dl className={s.detailGrid}>
                   <div>
                     <dt>Status</dt>
@@ -1978,67 +2292,6 @@ export default function ReservationsWorkspace({
                   }}>Approve cancellation</button>}
                 </section>
               )}
-              <div className={`${s.dialogActions} ${s.detailActions}`}>
-                {canManage &&
-                  ["PENDING", "CONFIRMED"].includes(
-                    String(detail.record.status),
-                  ) && (
-                    <button
-                      type="button"
-                      className={s.secondary}
-                      onClick={openEdit}
-                    >
-                      Edit reservation
-                    </button>
-                  )}
-                {String(detail.record.status) === "PENDING" && canManage && !detail.record.manual_payment_required && (
-                  <>
-                    <button
-                      className={s.primary}
-                      onClick={() => void action("approve")}
-                      disabled={busy}
-                    >
-                      Approve
-                    </button>
-                  </>
-                )}
-                {String(detail.record.status) === "CONFIRMED" && (
-                  <button
-                    onClick={() => void action("check-in")}
-                    disabled={busy}
-                  >
-                    Check in
-                  </button>
-                )}
-                {String(detail.record.status) === "CHECKED_IN" && (
-                  <button
-                    onClick={() => void action("check-out")}
-                    disabled={busy}
-                  >
-                    Check out
-                  </button>
-                )}
-                {["PENDING", "CONFIRMED"].includes(
-                  String(detail.record.status),
-                ) &&
-                  canManage && (
-                    <button
-                      className={s.dangerButton}
-                      onClick={() => void action("decline-or-cancel")}
-                      disabled={busy}
-                    >
-                      Decline / cancel reservation
-                    </button>
-                  )}
-                {String(detail.record.status) === "CONFIRMED" && canManage && (
-                  <button
-                    onClick={() => void action("no-show")}
-                    disabled={busy}
-                  >
-                    Mark no-show
-                  </button>
-                )}
-              </div>
               {canManage && !detail.record.manual_payment_required &&
                 Number(detail.record.amount) > 0 &&
                 !["CANCELLED", "REJECTED", "PAID"].includes(
@@ -2047,7 +2300,7 @@ export default function ReservationsWorkspace({
                 !["CANCELLED", "REJECTED"].includes(
                   String(detail.record.status),
                 ) && (
-                  <FormLayout
+                  <form
                     className={s.paymentForm}
                     onSubmit={async (e) => {
                       e.preventDefault();
@@ -2111,7 +2364,7 @@ export default function ReservationsWorkspace({
                     >
                       Record payment
                     </button>
-                  </FormLayout>
+                  </form>
                 )}
               {detail.payments.length > 0 && (
                 <>
@@ -2174,10 +2427,22 @@ export default function ReservationsWorkspace({
                 {
                   branchId: f.get("branchId"),
                   name: f.get("name"),
-                  type: f.get("type"),
+                  type: spaceType,
+                  roomIds: spaceType === "COMBINED_MEETING_ROOM" ? f.getAll("roomIds").map(String) : [],
                   floor: editingSpace?.floor ?? "",
                   capacity: Number(f.get("capacity")),
-                  hourlyRate: Number(f.get("hourlyRate")),
+                  hourlyRate: spacePricingModel === "HOURLY"
+                    ? Number(f.get("hourlyRate") ?? 0)
+                    : (editingSpace?.hourlyRate ?? 0),
+                  pricingModel: spacePricingModel,
+                  ...(spacePricingModel === "PACKAGE" ? {
+                    packagePrice: Number(f.get("packagePrice") ?? 0),
+                    includedDurationMinutes: Number(f.get("includedDurationMinutes") ?? 240),
+                    extensionIntervalMinutes: Number(f.get("extensionIntervalMinutes") ?? 30),
+                    extensionPrice: Number(f.get("extensionPrice") ?? 0),
+                    maxExtensionMinutes: Number(f.get("maxExtensionMinutes") ?? 0),
+                    extensionsAllowed: f.get("extensionsAllowed") === "on",
+                  } : {}),
                   isActive: f.get("isActive") === "on",
                   publicBookable: f.get("publicBookable") === "on",
                   imageData: f.get("imageData") || null,
@@ -2194,8 +2459,9 @@ export default function ReservationsWorkspace({
               <select
                 name="branchId"
                 required
-                defaultValue={editingSpace?.branchId}
+                value={spaceBranchId}
                 disabled={Boolean(editingSpace)}
+                onChange={(event) => setSpaceBranchId(event.target.value)}
               >
                 {branches.map((x) => (
                   <option key={x.id} value={x.id}>
@@ -2218,9 +2484,14 @@ export default function ReservationsWorkspace({
             <div className={s.formGrid} data-form-grid="custom">
               <label>
                 <FieldLabel required={true}>Type</FieldLabel>
-                <select required name="type" defaultValue={editingSpace?.type}>
+                <select required name="type" value={spaceType} onChange={(event) => {
+                  const nextType = event.target.value;
+                  setSpaceType(nextType);
+                  if (!editingSpace && nextType === "COWORKING_DESK") setSpacePricingModel("PACKAGE");
+                }}>
                   {[
                     "MEETING_ROOM",
+                    "COMBINED_MEETING_ROOM",
                     "CONFERENCE_ROOM",
                     "COWORKING_DESK",
                     "PRIVATE_OFFICE",
@@ -2244,16 +2515,44 @@ export default function ReservationsWorkspace({
                 />
               </label>
               <label>
-                Hourly rate (PHP)
-                <input
-                  name="hourlyRate"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  defaultValue={editingSpace?.hourlyRate ?? 0}
-                />
+                Pricing model
+                <select value={spacePricingModel} onChange={(event) => setSpacePricingModel(event.target.value as "HOURLY" | "PACKAGE")}>
+                  <option value="HOURLY">Hourly</option>
+                  <option value="PACKAGE">Fixed package with extensions</option>
+                </select>
+                <small>Existing coworking spaces stay hourly until an administrator changes this setting and saves the space.</small>
               </label>
             </div>
+            {spaceType === "COMBINED_MEETING_ROOM" && (
+              <label>
+                <FieldLabel required={true}>Physical rooms included</FieldLabel>
+                <select name="roomIds" multiple required size={Math.min(6, Math.max(2, spaces.filter((space) => space.branchId === spaceBranchId && space.id !== editingSpace?.id && ["MEETING_ROOM", "CONFERENCE_ROOM"].includes(space.type) && space.isActive).length))} defaultValue={editingSpace?.roomIds ?? []}>
+                  {spaces.filter((space) => space.branchId === spaceBranchId && space.id !== editingSpace?.id && ["MEETING_ROOM", "CONFERENCE_ROOM"].includes(space.type) && space.isActive).map((space) => (
+                    <option key={space.id} value={space.id}>{space.name} · {space.capacity} guests</option>
+                  ))}
+                </select>
+                <small>Select at least two active physical rooms. Their availability is reserved together.</small>
+              </label>
+            )}
+            {spacePricingModel === "HOURLY" ? (
+              <label>
+                <FieldLabel>Hourly rate (PHP)</FieldLabel>
+                <input name="hourlyRate" type="number" min="0" step="0.01" defaultValue={editingSpace?.hourlyRate ?? 0} />
+              </label>
+            ) : (
+              <fieldset>
+                <legend>Package and extension pricing (PHP)</legend>
+                <p className={s.timeHint}>Set the included time and the price charged for each extension interval. These values are used for new reservations and shown when staff review an edit.</p>
+                <div className={s.formGrid} data-form-grid="custom">
+                  <label><FieldLabel required={true}>Package price</FieldLabel><input name="packagePrice" type="number" required min="0" step="0.01" defaultValue={editingSpace?.packagePrice ?? 0} /></label>
+                  <label><FieldLabel required={true}>Included duration (minutes)</FieldLabel><input name="includedDurationMinutes" type="number" required min="1" max="1440" step="1" defaultValue={editingSpace?.includedDurationMinutes ?? 240} /></label>
+                  <label><FieldLabel required={true}>Extension interval (minutes)</FieldLabel><input name="extensionIntervalMinutes" type="number" required min="1" max="1440" step="1" defaultValue={editingSpace?.extensionIntervalMinutes ?? 30} /></label>
+                  <label><FieldLabel required={true}>Extension price per interval</FieldLabel><input name="extensionPrice" type="number" required min="0" step="0.01" defaultValue={editingSpace?.extensionPrice ?? 0} /></label>
+                  <label><FieldLabel required={true}>Maximum extension (minutes)</FieldLabel><input name="maxExtensionMinutes" type="number" required min="0" max="1440" step="1" defaultValue={editingSpace?.maxExtensionMinutes ?? 0} /></label>
+                </div>
+                <label className={s.checkbox}><input type="checkbox" name="extensionsAllowed" defaultChecked={editingSpace?.extensionsAllowed ?? false} /> Allow extensions beyond the package duration</label>
+              </fieldset>
+            )}
             </fieldset>
             <section className={s.spacePhoto} data-form-span="full">
             <h3>Space photo</h3>

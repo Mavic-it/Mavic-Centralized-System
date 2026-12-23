@@ -54,6 +54,48 @@ describe('Employment classifications and provisionary dates', () => {
       ).map((error) => error.property),
     ).toEqual(expect.arrayContaining(['employmentType', 'status']));
   });
+  it('accepts and trims separate employee name fields for updates', () => {
+    const dto = plainToInstance(UpdateEmployeeDto, {
+      firstName: ' Avery ',
+      middleName: ' Marie ',
+      lastName: ' Santos ',
+      suffix: ' Jr. ',
+    });
+
+    expect(validateSync(dto)).toEqual([]);
+    expect(dto).toMatchObject({
+      firstName: 'Avery',
+      middleName: 'Marie',
+      lastName: 'Santos',
+      suffix: 'Jr.',
+    });
+    expect(
+      validateSync(
+        plainToInstance(UpdateEmployeeDto, {
+          firstName: 'A'.repeat(101),
+          lastName: 'Santos',
+        }),
+      ).map((error) => error.property),
+    ).toContain('firstName');
+  });
+  it('validates nested HR profile fields in the combined employee update', () => {
+    const dto = plainToInstance(UpdateEmployeeDto, {
+      hrProfile: { preferredName: ' Avery ', basicSalary: '1250.50' },
+    });
+
+    expect(validateSync(dto)).toEqual([]);
+    expect(dto.hrProfile).toMatchObject({
+      preferredName: 'Avery',
+      basicSalary: 1250.5,
+    });
+    expect(
+      validateSync(
+        plainToInstance(UpdateEmployeeDto, {
+          hrProfile: { basicSalary: '-1' },
+        }),
+      ).map((error) => error.property),
+    ).toContain('hrProfile');
+  });
   it('requires real, ordered dates for provisionary employment', () => {
     expect(() => validateEmployment(employment)).not.toThrow();
     expect(() =>

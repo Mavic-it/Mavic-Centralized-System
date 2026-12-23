@@ -231,6 +231,25 @@
   flex-wrap: wrap;
   margin: 4px 0 15px;
 }
+.calendarTypeFilter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 600;
+}
+.calendarTypeFilter select {
+  height: 39px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: calc(13px * var(--app-text-scale, 1));
+}
 .dateControls,
 .segmented {
   display: flex;
@@ -407,8 +426,90 @@
 .more {
   position: relative;
   z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  margin-top: 1px;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
   font-size: calc(10px * var(--app-text-scale, 1));
   color: var(--text-secondary);
+}
+.more:hover {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+.more:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.dayBookingsDrawer:global(.app-modal[data-presentation="drawer"]) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.dayBookingsSummary {
+  flex: 0 0 auto;
+  padding: 14px 20px;
+  color: var(--text-secondary);
+  font-size: calc(13px * var(--app-text-scale, 1));
+}
+.dayBookingsList {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 20px 20px;
+}
+.dayBooking {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 13px 14px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, var(--border));
+  border-left: 4px solid currentColor;
+  border-radius: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 140ms ease, transform 140ms ease;
+}
+.dayBooking:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px #0002;
+}
+.dayBooking:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.dayBooking strong {
+  color: var(--text-primary);
+  font-size: calc(15px * var(--app-text-scale, 1));
+}
+.dayBooking > span:not(.dayBookingTime):not(.dayBookingStatus) {
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+.dayBookingTime {
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 700;
+}
+.dayBookingStatus {
+  width: max-content;
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: calc(11px * var(--app-text-scale, 1));
+  font-weight: 650;
 }
 .dayCalendar .days {
   grid-template-columns: 1fr;
@@ -550,6 +651,164 @@
   font-size: calc(11px * var(--app-text-scale, 1));
   color: var(--text-secondary);
   margin-top: 3px;
+}
+.reservationTableWrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.reservationTableWrap:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.reservationPaymentTable {
+  width: 100%;
+  min-width: 980px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+.reservationPaymentTable th,
+.reservationPaymentTable td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.reservationPaymentTable th {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-weight: 650;
+}
+.reservationPaymentTable th:nth-child(1) { width: 22%; }
+.reservationPaymentTable th:nth-child(2) { width: 24%; }
+.reservationPaymentTable th:nth-child(3) { width: 16%; }
+.reservationPaymentTable th:nth-child(4) { width: 38%; }
+.reservationPaymentTable tbody tr:hover {
+  background: var(--surface-hover);
+}
+.reservationTableCell {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.reservationTableCell strong {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+.reservationTableCell small,
+.reservationTableCell time,
+.reservationTableCell span {
+  color: var(--text-secondary);
+  font-size: calc(11px * var(--app-text-scale, 1));
+}
+.reservationTableLink {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-dark);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.reservationTableLink:hover {
+  color: var(--primary);
+}
+.reservationTableLink:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+.reservationSource {
+  width: max-content;
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: var(--surface-muted);
+}
+.reservationVenue {
+  color: var(--text-secondary);
+}
+.reservationSchedule {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  font-size: calc(11px * var(--app-text-scale, 1));
+}
+.reservationTotal {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.reservationTotal > strong,
+.reservationPaymentAmount > strong {
+  color: var(--text-primary);
+  font-size: calc(14px * var(--app-text-scale, 1));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.reservationStatusBadge {
+  text-transform: capitalize;
+}
+.reservationPaymentAmount {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+}
+.reservationPaymentAmount > span,
+.reservationPaymentMeta {
+  color: var(--text-secondary);
+  font-size: calc(11px * var(--app-text-scale, 1));
+}
+.reservationPaymentBadges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.reservationPaymentMethod {
+  border-radius: 999px;
+  padding: 3px 8px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: calc(10px * var(--app-text-scale, 1));
+  font-weight: 650;
+  text-transform: capitalize;
+}
+.reservationPaymentBadge {
+  text-transform: capitalize;
+}
+.statusAWAITINGVERIFICATION {
+  background: var(--warning);
+  color: var(--status-warning);
+}
+.statusVERIFIED {
+  background: var(--success);
+  color: var(--status-success);
+}
+.reservationPaymentMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  line-height: 1.45;
+}
+.reservationPaymentMeta small,
+.reservationPaymentMeta time {
+  color: inherit;
+  font-size: inherit;
+}
+.reservationReconciliation {
+  color: var(--status-danger) !important;
+  font-weight: 650;
+  line-height: 1.4;
 }
 .badge {
   display: inline-block;
@@ -827,10 +1086,17 @@
 }
 .form,
 .detail {
-  padding: 20px;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+}
+.form {
+  padding: 20px;
   gap: 15px;
+}
+.detail {
+  padding: 0 0 8px;
+  gap: 18px;
 }
 .form h3 {
   display: flex;
@@ -891,9 +1157,11 @@
 .detailSummary {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-bottom: 15px;
-  border-bottom: 1px solid var(--border);
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
 }
 .detailTitle {
   display: flex;
@@ -910,6 +1178,8 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
 }
 .detailSection h4,
 .detail h4 {
@@ -945,8 +1215,9 @@
 }
 .detailActions {
   justify-content: flex-start;
-  padding: 14px 0 0;
+  padding: 16px 0 0;
   border-top: 1px solid var(--border);
+  order: 10;
 }
 .history {
   font-size: calc(12px * var(--app-text-scale, 1));
@@ -959,6 +1230,8 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  width: 100%;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 14px;
