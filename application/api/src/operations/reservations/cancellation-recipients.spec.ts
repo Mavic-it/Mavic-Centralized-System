@@ -27,7 +27,8 @@ describe('cancellation notification access', () => {
     await new ReservationManagementService({} as DataSource).notifyCancellation({ query } as unknown as EntityManager,'booking','branch','Cancellation requested');
     expect(query.mock.calls[0][1]).toEqual(['branch']);
     expect(query.mock.calls[0][0]).toContain("u.status='ACTIVE'");
-    expect(query.mock.calls[0][0]).toContain('$1=ANY(a.branch_ids)');
+    expect(query.mock.calls[0][0]).toContain('$1::varchar=ANY(a.branch_ids::varchar[])');
     expect(query.mock.calls[1][1][0]).toEqual(['admin','viewer']);
+    expect(query.mock.calls[1][1][3]).toBe('/reservations/list?reservationId=booking');
   });
 });

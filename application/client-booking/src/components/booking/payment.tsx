@@ -48,12 +48,12 @@ function ReservationSummary({ info }: { info: PaymentInfo }) {
         {[
           ["Reference", info.reference],
           ["Name", info.customerName],
-          ["Location", info.branchName],
-          ["Space", info.spaceName],
-          ["Date", dateLabel(info.startAt)],
+          ["Branch Location", info.branchName],
+          ["Type or Services", info.spaceName],
+          ["Date Reservation", dateLabel(info.startAt)],
           [
             "Time",
-            `${time(info.startAt)} – ${time(info.endAt)} (Philippine Time)`,
+            `${time(info.startAt)} â€“ ${time(info.endAt)} (Philippine Time)`,
           ],
           ["Duration", `${duration(info.startAt, info.endAt)} hours`],
           ["Booking status", info.reservationStatus.replaceAll("_", " ")],
@@ -188,7 +188,7 @@ function ProofForm({
           <Field label="Payment method" required wide>
             <input
               readOnly
-              value={`${account.paymentMethod === "GCASH" ? "GCash" : "Bank Transfer"} · ${account.accountName}`}
+              value={`${account.paymentMethod === "GCASH" ? "GCash" : "Bank Transfer"} Â· ${account.accountName}`}
             />
           </Field>
           <Field label="Transaction reference" required wide>
@@ -263,7 +263,7 @@ function ProofForm({
         </p>
       )}
       <button className="button" disabled={busy}>
-        {busy ? "Uploading proof…" : "Submit payment proof"}
+        {busy ? "Uploading proofâ€¦" : "Submit payment proof"}
       </button>
     </form>
   );
@@ -363,7 +363,7 @@ export function PaymentWorkspace() {
           disabled={loading}
           onClick={() => void refresh()}
         >
-          <RefreshCw size={16} /> {loading ? "Refreshing…" : "Refresh status"}
+          <RefreshCw size={16} /> {loading ? "Refreshingâ€¦" : "Refresh status"}
         </button>
       )}
       {loading && !info && (
@@ -385,38 +385,27 @@ export function PaymentWorkspace() {
           <div>
             <section className="panel">
               <h2>
-                {info.reservationStatus === "CONFIRMED"
-                  ? "Your booking is confirmed"
-                  : info.expired
-                    ? "Booking hold expired"
-                    : awaiting
-                      ? "Payment Submitted — Awaiting Verification"
-                      : "Complete your payment"}
+                {info.reservationStatus === "CANCELLED"
+                  ? "Reservation cancelled"
+                  : info.reservationStatus === "CONFIRMED"
+                    ? "Your booking is confirmed"
+                    : info.expired
+                      ? "Booking hold expired"
+                      : awaiting
+                        ? "Payment Submitted - Awaiting Verification"
+                        : "Complete your payment"}
               </h2>
-              {info.holdUntil && (
-                <p className="payment-deadline">
-                  {awaiting ? "Payment review period ends" : "Payment deadline"}:{" "}
-                  <strong>
-                    {dateLabel(
-                      awaiting
-                        ? info.holdUntil
-                        : (info.paymentDeadline ?? info.holdUntil),
-                    )}{" "}
-                    ·{" "}
-                    {time(
-                      awaiting
-                        ? info.holdUntil
-                        : (info.paymentDeadline ?? info.holdUntil),
-                    )}{" "}
-                    (Philippine Time)
-                  </strong>
-                </p>
-              )}
-              {info.expired ? (
+              {info.reservationStatus === "CANCELLED" ? (
                 <p className="notice">
-                  The hold has expired. Do not send further payment. Contact
-                  the location team to reconcile any payment already sent;
-                  our team must arrange and confirm any refund independently.
+                  This reservation was cancelled. Do not send further payment.
+                  Contact the location team to reconcile any payment already
+                  sent; a refund is recorded only after staff independently
+                  confirms it was completed.
+                </p>
+              ) : info.expired ? (
+                <p className="notice">
+                  This reservation is unavailable for payment. Contact the
+                  location team to reconcile any payment already sent.
                 </p>
               ) : awaiting ? (
                 <p className="notice">
@@ -459,7 +448,7 @@ export function PaymentWorkspace() {
                               {a.paymentMethod === "GCASH"
                                 ? "GCash"
                                 : a.bankName}{" "}
-                              — {a.accountName}
+                              â€” {a.accountName}
                               {a.isDefault ? " (Default)" : ""}
                             </option>
                           ))}
@@ -478,7 +467,7 @@ export function PaymentWorkspace() {
                             account={account}
                             onSubmitted={async () => {
                               setMessage(
-                                "Payment submitted — awaiting verification.",
+                                "Payment Submitted - Awaiting Verification.",
                               );
                               await refresh();
                             }}
@@ -500,7 +489,7 @@ export function PaymentWorkspace() {
                   <article className="payment-history" key={s.id}>
                     <strong>{s.status.replaceAll("_", " ")}</strong>
                     <p>
-                      {money(s.submittedAmount)} · {s.transactionReference}
+                      {money(s.submittedAmount)} Â· {s.transactionReference}
                     </p>
                     {s.rejectionReason && (
                       <p className="notice">

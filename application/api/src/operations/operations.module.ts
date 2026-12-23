@@ -20,7 +20,7 @@ import { EmailService } from '../email/email.service.js';
   controllers: [ManualPaymentController, PublicPaymentController, ReservationController, PublicBookingController],
   providers: [
     { provide: ManualPaymentService,useFactory:(db: DataSource,r: ReservationManagementService)=>new ManualPaymentService(db,r),inject:[getDataSourceToken(),ReservationManagementService] },
-    { provide: ManualPaymentWorker,useFactory:(db: DataSource,p: ManualPaymentService,r: ReservationManagementService,e: EmailService)=>new ManualPaymentWorker(db,p,r,e),inject:[getDataSourceToken(),ManualPaymentService,ReservationManagementService,EmailService] },
+    { provide: ManualPaymentWorker,useFactory:(db: DataSource,e: EmailService)=>new ManualPaymentWorker(db,e),inject:[getDataSourceToken(),EmailService] },
     { provide: ClientBookingMailService, useFactory: (db: DataSource, email: EmailService) => new ClientBookingMailService(db,email), inject: [getDataSourceToken(),EmailService] },
     { provide: PostgresRateLimiter, useFactory: (db: DataSource) => new PostgresRateLimiter(db), inject: [getDataSourceToken()] },
     PublicBookingGuard,

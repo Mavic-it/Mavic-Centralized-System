@@ -194,7 +194,7 @@ export function PaymentAccountSettings({
                     `/payment-policy${qs({ branchId })}`,
                     { method: "PATCH", body: JSON.stringify(policy) },
                   );
-                  setMessage("Payment hold policy saved for new reservations.");
+                  setMessage("Payment confirmation policy saved.");
                 } catch (err) {
                   setError(
                     err instanceof Error
@@ -206,35 +206,10 @@ export function PaymentAccountSettings({
                 }
               }}
             >
-              <h3>Payment hold policy</h3>
+              <h3>Payment confirmation policy</h3>
               <div className={s.grid}>
                 {(
-                  [
-                    [
-                      "holdMinutes",
-                      "Payment deadline / hold (minutes)",
-                      5,
-                      1440,
-                    ],
-                    [
-                      "reviewMinutes",
-                      "Additional review window (minutes)",
-                      5,
-                      10080,
-                    ],
-                    [
-                      "reminderMinutes",
-                      "Reminder before deadline (minutes; 0 disables)",
-                      0,
-                      1440,
-                    ],
-                    [
-                      "depositPercent",
-                      "Deposit required to confirm (%)",
-                      1,
-                      100,
-                    ],
-                  ] as const
+                  [["depositPercent", "Deposit required to confirm (%)", 1, 100]] as const
                 ).map(([key, label, min, max]) => (
                   <label key={key}>
                     {label} <RequiredMark />
@@ -253,9 +228,10 @@ export function PaymentAccountSettings({
                 ))}
               </div>
               <p>
-                The review window is anchored to the original deadline and never
-                extended by repeated uploads. Holds cannot extend past the
-                reservation start.
+                Client reservations do not expire automatically. Pending
+                reservations keep their selected time until staff confirms or
+                cancels them. Payment proof must be verified before a paid
+                reservation is confirmed.
               </p>
               {caps?.canEdit && (
                 <button disabled={busy}>

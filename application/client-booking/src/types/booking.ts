@@ -2,8 +2,11 @@ import { z } from 'zod';
 export const branchSchema = z.object({ id: z.string(), name: z.string() });
 export const spaceSchema = z.object({ id: z.string(), branchId: z.string(), branchName: z.string(), name: z.string(),
   imageData: z.string().nullable().optional(),
-  type: z.enum(['MEETING_ROOM','CONFERENCE_ROOM','COWORKING_DESK']), capacity: z.number().int().positive(),
-  description: z.string().nullable(), amenities: z.array(z.string()).catch([]), minMinutes: z.number(), maxMinutes: z.number(), bufferMinutes: z.number() });
+  type: z.enum(['MEETING_ROOM','COMBINED_MEETING_ROOM','CONFERENCE_ROOM','COWORKING_DESK']), capacity: z.number().int().positive(),
+  description: z.string().nullable(), amenities: z.array(z.string()).catch([]), minMinutes: z.number(), maxMinutes: z.number(), bufferMinutes: z.number(),
+  pricingModel: z.enum(['HOURLY','PACKAGE']).optional(), packagePrice: z.number().nonnegative().optional(),
+  includedDurationMinutes: z.number().int().positive().optional(), extensionIntervalMinutes: z.number().int().positive().optional(),
+  extensionPrice: z.number().nonnegative().optional(), maxExtensionMinutes: z.number().int().nonnegative().optional(), extensionsAllowed: z.boolean().optional() });
 export const availabilitySchema = z.object({ timezone: z.literal('Asia/Manila'), date: z.string(),
   slots: z.array(z.object({ startAt: z.string(), endTimes: z.array(z.string()) })),
   policy: z.object({ openTime: z.string(), closeTime: z.string(), allowedDays: z.array(z.number()), minAdvanceMinutes: z.number(), maxAdvanceDays: z.number(), autoConfirm: z.boolean(), slotMinutes: z.number() }) });

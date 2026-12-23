@@ -11,8 +11,168 @@ import { EmployeeController } from './employee.controller.js';
 import { EmployeeService, type EmployeeRecord } from './employee.service.js';
 import { EmployeeHrProfileService } from './employee-hr-profile.service.js';
 import { describe, expect, it, vi } from 'vitest';
+import type { DataSource, EntityManager } from 'typeorm';
 
 describe('EmployeeController sensitive-field filtering', () => {
+  it('updates the employee name and HR profile from separate name fields', async () => {
+    const employee: EmployeeRecord = {
+      id: 'employee-1',
+      employeeNumber: 'EMP001',
+      branchId: 'branch-1',
+      name: 'Old Name',
+      email: 'employee@example.test',
+      position: 'Associate',
+      department: 'Operations',
+      status: 'ACTIVE',
+      employment: { employeeType: 'FULL_TIME', startDate: '2026-01-01' },
+    };
+    const manager = { query: vi.fn() } as unknown as EntityManager;
+    const transaction = vi.fn(
+      (work: (manager: EntityManager) => Promise<unknown>) => work(manager),
+    );
+    const updateEmployee = vi.fn().mockResolvedValue({
+      ...employee,
+      name: 'Avery Marie Santos Jr.',
+    });
+    const updateProfile = vi.fn().mockResolvedValue({});
+    const controller = new EmployeeController(
+      {
+        findById: vi.fn().mockResolvedValue(employee),
+        updateEmployee,
+      } as unknown as EmployeeService,
+      {} as UserService,
+      { update: updateProfile } as unknown as EmployeeHrProfileService,
+      undefined,
+      undefined,
+      { transaction } as unknown as DataSource,
+    );
+
+    await controller.updateEmployee(
+      'employee-1',
+      {
+        user: {
+          userId: 'admin-1',
+          email: 'admin@example.test',
+          role: 'SUPER_ADMIN',
+          branchId: null,
+        },
+        headers: { 'user-agent': 'test-agent' },
+        ip: '127.0.0.1',
+      } as AuthenticatedRequest,
+      {
+        firstName: ' Avery ',
+        middleName: 'Marie',
+        lastName: 'Santos',
+        suffix: 'Jr.',
+        hrProfile: { preferredName: 'Avery', nationality: 'Filipino' },
+      },
+    );
+
+    expect(updateEmployee).toHaveBeenCalledWith(
+      'employee-1',
+      expect.objectContaining({ name: 'Avery Marie Santos Jr.' }),
+      expect.objectContaining({ userId: 'admin-1' }),
+      manager,
+    );
+    expect(updateProfile).toHaveBeenCalledWith(
+      'employee-1',
+      {
+        preferredName: 'Avery',
+        nationality: 'Filipino',
+        firstName: 'Avery',
+        middleName: 'Marie',
+        lastName: 'Santos',
+        suffix: 'Jr.',
+      },
+      'branch-1',
+      expect.objectContaining({ userId: 'admin-1' }),
+      manager,
+    );
+    expect(transaction).toHaveBeenCalledOnce();
+  });
+
+  it('rejects compensation updates from branch managers on the combined update route', async () => {
+    const employee: EmployeeRecord = {
+      id: 'employee-1',
+      employeeNumber: 'EMP001',
+      branchId: 'branch-1',
+      name: 'Employee Name',
+      email: 'employee@example.test',
+      position: 'Associate',
+      department: 'Operations',
+      status: 'ACTIVE',
+      employment: { employeeType: 'FULL_TIME', startDate: '2026-01-01' },
+    };
+    const updateEmployee = vi.fn();
+    const updateProfile = vi.fn();
+    const controller = new EmployeeController(
+      {
+        findById: vi.fn().mockResolvedValue(employee),
+        updateEmployee,
+      } as unknown as EmployeeService,
+      {} as UserService,
+      { update: updateProfile } as unknown as EmployeeHrProfileService,
+    );
+
+    await expect(
+      controller.updateEmployee(
+        'employee-1',
+        {
+          user: {
+            userId: 'manager-1',
+            email: 'manager@example.test',
+            role: 'BRANCH_MANAGER',
+            branchId: 'branch-1',
+          },
+        } as AuthenticatedRequest,
+        { hrProfile: { basicSalary: 1 } },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(updateEmployee).not.toHaveBeenCalled();
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('requires first and last name when any split name field is supplied', async () => {
+    const employee: EmployeeRecord = {
+      id: 'employee-1',
+      employeeNumber: 'EMP001',
+      branchId: 'branch-1',
+      name: 'Old Name',
+      email: 'employee@example.test',
+      position: 'Associate',
+      department: 'Operations',
+      status: 'ACTIVE',
+      employment: { employeeType: 'FULL_TIME', startDate: '2026-01-01' },
+    };
+    const updateEmployee = vi.fn();
+    const updateProfile = vi.fn();
+    const controller = new EmployeeController(
+      {
+        findById: vi.fn().mockResolvedValue(employee),
+        updateEmployee,
+      } as unknown as EmployeeService,
+      {} as UserService,
+      { update: updateProfile } as unknown as EmployeeHrProfileService,
+    );
+
+    await expect(
+      controller.updateEmployee(
+        'employee-1',
+        {
+          user: {
+            userId: 'admin-1',
+            email: 'admin@example.test',
+            role: 'SUPER_ADMIN',
+            branchId: null,
+          },
+        } as AuthenticatedRequest,
+        { firstName: 'Avery' },
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(updateEmployee).not.toHaveBeenCalled();
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+
   it('rejects an employee department that is not registered to the selected branch', async () => {
     const createEmployee = vi.fn();
     const controller = new EmployeeController(

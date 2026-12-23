@@ -1,6 +1,8 @@
-import { bookingConflict } from './booking-capacity.js';
+import { bookingConflict, lockReservationRooms, reservationRoomIds } from './booking-capacity.js';
+import { calculateReservationPrice } from './reservation-pricing.js';
 import { InquiryManagementService } from '../../crm/inquiries/inquiry-management.service.js';
 import { canViewReservations } from './cancellation-recipients.js';
+import { publicReservationBranch } from './public-booking-availability.js';
 import type { RoleName } from '../../foundation/roles/role.service.js';
 import {
   BadRequestException,
@@ -9,7 +11,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { DataSource, EntityManager } from 'typeorm';
 import type { AuthUserContext } from '../../foundation/auth/auth.context.js';
 import {
@@ -20,12 +22,61 @@ import type {
   CreateReservationDto,
   ReservationPaymentDto,
   ReservationQueryDto,
+  ReservationQuoteDto,
+  ReservationSalesReportQueryDto,
   ReservationSettingsDto,
   ReservationSpaceDto,
   SpaceBlockDto,
 } from './reservation.dto.js';
+import type {
+  PublicReservationAppointmentDto,
+  ReservationAppointmentDto,
+  ReservationAppointmentQueryDto,
+} from './reservation-appointment.dto.js';
 
 type Row = Record<string, unknown>;
+const nullableText = (value: unknown): string | null =>
+  typeof value === 'string' ? value : null;
+type ReservationSummary = {
+  today: number;
+  upcoming: number;
+  pending: number;
+  awaitingPaymentVerification: number;
+  checkedIn: number;
+  completed: number;
+  availableSpaces: number;
+};
+type ReservationSalesReportResult = {
+  period: ReservationSalesReportQueryDto['period'];
+  summary: {
+    grossSales: number;
+    refunds: number;
+    netSales: number;
+    transactionCount: number;
+    paymentCount: number;
+    refundCount: number;
+    reservationCount: number;
+  };
+  dailyBreakdown: { date: string; grossSales: number; refunds: number; netSales: number; transactionCount: number }[];
+  records: {
+    id: string;
+    transactionType: 'PAYMENT' | 'REFUND';
+    reservationId: string;
+    reference: string | null;
+    transactionAt: string;
+    branchName: string;
+    spaceName: string | null;
+    customerName: string | null;
+    method: string;
+    transactionReference: string | null;
+    amount: number;
+    reservationAmount: number;
+    paymentStatus: string;
+  }[];
+  totalRecords: number;
+  page: number;
+  pageSize: number;
+};
 const active = ['PENDING', 'CONFIRMED', 'CHECKED_IN'];
 const transitions: Record<string, Record<string, string>> = {
   approve: { PENDING: 'CONFIRMED' },
@@ -122,6 +173,11 @@ export class ReservationManagementService {
     return this.db.query(
       `SELECT r.id,r.branch_id AS "branchId",b.name AS "branchName",r.name,r.type,r.floor,
       r.capacity,r.description,r.amenities,r.status,r.image_data AS "imageData",r.hourly_rate::float AS "hourlyRate",
+      r.pricing_model AS "pricingModel",r.package_price::float AS "packagePrice",
+      r.included_duration_minutes AS "includedDurationMinutes",r.extension_interval_minutes AS "extensionIntervalMinutes",
+      r.extension_price::float AS "extensionPrice",r.max_extension_minutes AS "maxExtensionMinutes",
+      r.extensions_allowed AS "extensionsAllowed",ARRAY(SELECT member.physical_room_id FROM reservation_room_members member
+        WHERE member.combination_room_id=r.id ORDER BY member.physical_room_id) AS "roomIds",
       0 AS "bufferMinutes",r.is_active AS "isActive",r.public_bookable AS "publicBookable"
       FROM rooms r JOIN branches b ON b.id=r.branch_id
       WHERE ($1::varchar[] IS NULL OR r.branch_id=ANY($1)) ORDER BY b.name,r.name`,
@@ -148,19 +204,68 @@ export class ReservationManagementService {
     }
     const key = id ?? randomUUID();
     await this.db.transaction(async (m) => {
+      const roomIds = d.roomIds ?? [];
+      if (d.type === 'COMBINED_MEETING_ROOM' && roomIds.length < 2)
+        throw new BadRequestException('Choose at least two physical meeting rooms for a combined configuration.');
+      if (d.type !== 'COMBINED_MEETING_ROOM' && roomIds.length)
+        throw new BadRequestException('Physical room selections are only valid for a combined configuration.');
+      await this.lockResources(m, [key, ...roomIds]);
       if (id) {
-        const locked = await m.query<Row[]>(
-          `SELECT * FROM rooms WHERE id=$1 FOR UPDATE`,
-          [id],
-        );
+        const locked = await m.query<Row[]>(`SELECT * FROM rooms WHERE id=$1`, [id]);
         if (!locked[0]) throw new NotFoundException('Space not found.');
+        if (['MEETING_ROOM','CONFERENCE_ROOM'].includes(String(locked[0].type)) &&
+            !['MEETING_ROOM','CONFERENCE_ROOM'].includes(d.type)) {
+          const usedAsMember = await m.query(
+            'SELECT 1 FROM reservation_room_members WHERE physical_room_id=$1 LIMIT 1', [id],
+          );
+          if (usedAsMember.length)
+            throw new ConflictException('A physical room included in a combined configuration cannot change its resource type.');
+        }
+        if (String(locked[0].type) !== d.type) {
+          const [history] = await m.query<Array<{ total: number }>>(
+            'SELECT count(*)::int AS total FROM reservations WHERE room_id=$1', [id],
+          );
+          if (Number(history?.total ?? 0) > 0)
+            throw new ConflictException('A space with reservation history cannot change its resource type.');
+          const [appointmentHistory] = await m.query<Array<{ total: number }>>(
+            'SELECT count(*)::int AS total FROM reservation_appointments WHERE room_id=$1', [id],
+          );
+          if (Number(appointmentHistory?.total ?? 0) > 0)
+            throw new ConflictException('A space assigned to an appointment cannot change its resource type.');
+        }
+      }
+      if (roomIds.length) {
+        if (roomIds.includes(key)) throw new BadRequestException('A combined configuration cannot include itself.');
+        const selected = await m.query<Array<{ id: string; branch_id: string; type: string; is_active: boolean; status: string }>>(
+          'SELECT id,branch_id,type,is_active,status FROM rooms WHERE id=ANY($1::varchar[])', [roomIds],
+        );
+        if (selected.length !== roomIds.length || selected.some((room) =>
+          room.branch_id !== d.branchId || !['MEETING_ROOM','CONFERENCE_ROOM'].includes(String(room.type)) ||
+          !room.is_active || ['MAINTENANCE','INACTIVE'].includes(String(room.status))))
+          throw new BadRequestException('Choose active physical meeting rooms from the same branch.');
+      }
+      if (id) {
+        const existingMembers = await m.query<Array<{ physical_room_id: string }>>(
+          'SELECT physical_room_id FROM reservation_room_members WHERE combination_room_id=$1 ORDER BY physical_room_id', [id],
+        );
+        const previousIds = existingMembers.map((room) => String(room.physical_room_id));
+        const nextIds = [...roomIds].sort();
+        if (previousIds.length && JSON.stringify(previousIds) !== JSON.stringify(nextIds))
+          throw new ConflictException('Create a new combined room to change its physical allocation.');
       }
       await m.query(
-        `INSERT INTO rooms (id,branch_id,name,floor,capacity,status,amenities,type,description,hourly_rate,buffer_minutes,is_active)
-      VALUES ($1,$2,$3,$4,$5,'AVAILABLE','[]',$6,$7,$8,$9,$10)
+        `INSERT INTO rooms (id,branch_id,name,floor,capacity,status,amenities,type,description,hourly_rate,buffer_minutes,is_active,
+          pricing_model,package_price,included_duration_minutes,extension_interval_minutes,extension_price,max_extension_minutes,extensions_allowed)
+      VALUES ($1,$2,$3,$4,$5,'AVAILABLE','[]',$6,$7,$8,$9,$10,COALESCE($11,'HOURLY'),COALESCE($12,0),
+        COALESCE($13,240),COALESCE($14,30),COALESCE($15,0),COALESCE($16,0),COALESCE($17,false))
       ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,floor=EXCLUDED.floor,capacity=EXCLUDED.capacity,
       type=EXCLUDED.type,description=EXCLUDED.description,hourly_rate=EXCLUDED.hourly_rate,
-      buffer_minutes=EXCLUDED.buffer_minutes,is_active=EXCLUDED.is_active`,
+      buffer_minutes=EXCLUDED.buffer_minutes,is_active=EXCLUDED.is_active,
+      pricing_model=COALESCE($11,rooms.pricing_model),package_price=COALESCE($12,rooms.package_price),
+      included_duration_minutes=COALESCE($13,rooms.included_duration_minutes),
+      extension_interval_minutes=COALESCE($14,rooms.extension_interval_minutes),
+      extension_price=COALESCE($15,rooms.extension_price),max_extension_minutes=COALESCE($16,rooms.max_extension_minutes),
+      extensions_allowed=COALESCE($17,rooms.extensions_allowed)`,
         [
           key,
           d.branchId,
@@ -172,8 +277,23 @@ export class ReservationManagementService {
           d.hourlyRate ?? 0,
           0,
           d.isActive ?? true,
+          d.pricingModel ?? null,
+          d.packagePrice ?? null,
+          d.includedDurationMinutes ?? null,
+          d.extensionIntervalMinutes ?? null,
+          d.extensionPrice ?? null,
+          d.maxExtensionMinutes ?? null,
+          d.extensionsAllowed ?? null,
         ],
       );
+      if (d.type === 'COMBINED_MEETING_ROOM') {
+        const currentMembers = await m.query('SELECT 1 FROM reservation_room_members WHERE combination_room_id=$1 LIMIT 1', [key]);
+        if (!currentMembers.length)
+        for (const physicalRoomId of [...roomIds].sort())
+          await m.query('INSERT INTO reservation_room_members(combination_room_id,physical_room_id) VALUES($1,$2)', [key, physicalRoomId]);
+      } else if (id) {
+        await m.query('DELETE FROM reservation_room_members WHERE combination_room_id=$1', [key]);
+      }
       if (d.publicBookable !== undefined) await m.query('UPDATE rooms SET public_bookable=$2 WHERE id=$1', [key,d.publicBookable]);
       if (d.imageData !== undefined) await m.query('UPDATE rooms SET image_data=$2 WHERE id=$1', [key, d.imageData]);
     });
@@ -182,15 +302,33 @@ export class ReservationManagementService {
     );
   }
   private async lockRoom(m: EntityManager, id: string) {
+    await lockReservationRooms(m, [id]);
     const rows = await m.query<Row[]>(
-      `SELECT * FROM rooms WHERE id=$1 FOR UPDATE`,
+      `SELECT * FROM rooms WHERE id=$1`,
       [id],
     );
     if (!rows[0]) throw new NotFoundException('Space not found.');
+    await this.assertRoomResourcesActive(m, id);
     return rows[0];
   }
   async conflict(m: EntityManager, roomId: string, a: Date, b: Date, excludeReservationId?: string, guests = 1, exclusive = false) {
     return bookingConflict(m, roomId, a, b, excludeReservationId, guests, exclusive);
+  }
+  async resourceIds(m: EntityManager, roomId: string) {
+    return reservationRoomIds(m, roomId);
+  }
+  async assertRoomResourcesActive(m: EntityManager, roomId: string) {
+    const resourceIds = (await reservationRoomIds(m, roomId)).slice(1);
+    if (!resourceIds.length) return;
+    const activeRooms = await m.query<Array<{ id: string; is_active: boolean; status: string }>>(
+      'SELECT id,is_active,status FROM rooms WHERE id=ANY($1::varchar[])', [resourceIds],
+    );
+    if (activeRooms.length !== resourceIds.length || activeRooms.some((room) =>
+      !room.is_active || ['MAINTENANCE','INACTIVE'].includes(String(room.status))))
+      throw new BadRequestException('A physical room in this combined configuration is unavailable.');
+  }
+  async lockResources(m: EntityManager, roomIds: string[]) {
+    return lockReservationRooms(m, roomIds);
   }
   async availability(
     user: AuthUserContext,
@@ -205,6 +343,7 @@ export class ReservationManagementService {
     );
     if (!rows[0]) throw new NotFoundException('Space not found.');
     this.authorize(user, String(rows[0].branch_id));
+    await this.assertRoomResourcesActive(this.db.manager, roomId);
     return {
       available:
         Boolean(rows[0].is_active) &&
@@ -269,7 +408,7 @@ export class ReservationManagementService {
       const id = randomUUID(),
         ref = `RSV-${Date.now().toString(36).toUpperCase()}-${id.slice(0, 4).toUpperCase()}`;
       const status = policy?.auto_confirm ? 'CONFIRMED' : 'PENDING';
-      const amount = Math.round(Number(room.hourly_rate) * ((b.getTime() - a.getTime()) / 3600000) * 100) / 100;
+      const amount = calculateReservationPrice(room, (b.getTime() - a.getTime()) / 60000).totalAmount;
       await m.query(
         `INSERT INTO reservations
         (id,reference,branch_id,room_id,employee_id,status,start_date_time,end_date_time,purpose,
@@ -284,7 +423,7 @@ export class ReservationManagementService {
           status,
           a,
           b,
-          d.purpose.trim(),
+          d.purpose?.trim() ?? '',
           d.customerName.trim(),
           d.customerEmail.trim(),
           d.customerPhone.trim(),
@@ -316,6 +455,25 @@ export class ReservationManagementService {
       return this.record(m, user, id);
     });
   }
+  async quote(user: AuthUserContext, d: ReservationQuoteDto) {
+    this.authorize(user, d.branchId);
+    const [start, end] = this.range(d.startAt, d.endAt, 1);
+    const [room] = await this.db.query<Row[]>(
+      'SELECT * FROM rooms WHERE id=$1 AND branch_id=$2',
+      [d.roomId, d.branchId],
+    );
+    if (!room) throw new NotFoundException('Space not found.');
+    if (!room.is_active || ['MAINTENANCE', 'INACTIVE'].includes(String(room.status)))
+      throw new BadRequestException('The selected space is not available for reservations.');
+    await this.assertRoomResourcesActive(this.db.manager, d.roomId);
+    if (d.guestCount > Number(room.capacity))
+      throw new BadRequestException('Guest count exceeds the space capacity.');
+    const durationMinutes = (end.getTime() - start.getTime()) / 60000;
+    if (durationMinutes < Number(room.min_minutes) || durationMinutes > Number(room.max_minutes))
+      throw new BadRequestException('Reservation duration is outside the selected space limits.');
+    const price = calculateReservationPrice(room, durationMinutes);
+    return { amount: price.totalAmount, ...price, currency: 'PHP' };
+  }
   async update(user: AuthUserContext, id: string, d: CreateReservationDto) {
     this.authorize(user, d.branchId, true);
     const [a, b] = this.range(d.startAt, d.endAt, 1);
@@ -324,7 +482,7 @@ export class ReservationManagementService {
     return this.db.transaction(async (m) => {
       const [context] = await m.query<Row[]>('SELECT room_id FROM reservations WHERE id=$1',[id]);
       if(!context)throw new NotFoundException('Reservation not found.');
-      await m.query('SELECT id FROM rooms WHERE id=ANY($1::varchar[]) ORDER BY id FOR UPDATE',[[String(context.room_id),d.roomId]]);
+      await this.lockResources(m, [String(context.room_id), d.roomId]);
       const rows = await m.query<Row[]>(
         `SELECT * FROM reservations WHERE id=$1 FOR UPDATE`,
         [id],
@@ -372,7 +530,7 @@ export class ReservationManagementService {
         a.getTime() > Date.now() + Number(policy.max_advance_days) * 86400000
       )
         throw new BadRequestException('Booking is too far in advance.');
-      const amount = Math.round(Number(room.hourly_rate) * ((b.getTime() - a.getTime()) / 3600000) * 100) / 100;
+      const amount = calculateReservationPrice(room, (b.getTime() - a.getTime()) / 60000).totalAmount;
       const paymentRows = await m.query<Array<{ total: number }>>(
         `SELECT COALESCE(sum(amount),0)::float AS total FROM reservation_payments WHERE reservation_id=$1`,
         [id],
@@ -391,16 +549,18 @@ export class ReservationManagementService {
         special_requests=$11,notes=$12,amount=$13,payment_status=$14,
         status=CASE WHEN manual_payment_required AND $15::numeric*100<ceil($13::numeric*payment_deposit_percent) THEN 'PENDING' ELSE status END,
         payment_deadline=CASE WHEN manual_payment_required AND status='CONFIRMED' AND $15::numeric*100<ceil($13::numeric*payment_deposit_percent)
-          THEN LEAST($3::timestamptz,now()+make_interval(mins=>COALESCE((SELECT hold_minutes FROM reservation_payment_policy WHERE branch_id=reservations.branch_id),30))) ELSE payment_deadline END,
+          THEN NULL ELSE payment_deadline END,
         payment_hold_until=CASE WHEN manual_payment_required AND status='CONFIRMED' AND $15::numeric*100<ceil($13::numeric*payment_deposit_percent)
-          THEN LEAST($3::timestamptz,now()+make_interval(mins=>COALESCE((SELECT hold_minutes FROM reservation_payment_policy WHERE branch_id=reservations.branch_id),30))) ELSE payment_hold_until END,updated_at=now() WHERE id=$1`,
+          THEN NULL ELSE payment_hold_until END,
+        payment_hold_expired_at=CASE WHEN manual_payment_required AND status='CONFIRMED' AND $15::numeric*100<ceil($13::numeric*payment_deposit_percent)
+          THEN NULL ELSE payment_hold_expired_at END,updated_at=now() WHERE id=$1`,
         [
           id,
           d.roomId,
           a,
           b,
           d.guestCount,
-          d.purpose.trim(),
+          d.purpose?.trim() ?? '',
           d.customerName.trim(),
           d.customerEmail.trim(),
           d.customerPhone.trim(),
@@ -413,7 +573,7 @@ export class ReservationManagementService {
         ],
       );
       if(previous.manual_payment_required && Number(previous.amount)!==amount){
-        await m.query(`INSERT INTO reservation_payment_mail(reservation_id,event,event_key,message) VALUES($1,'AMOUNT_UPDATED',$2,'Your booking amount changed. Review the current amount, verified balance and deadline using your private payment link.') ON CONFLICT(event_key) DO NOTHING`,[id,`${id}:amount:${amount}:${a.toISOString()}:${b.toISOString()}`]);
+        await m.query(`INSERT INTO reservation_payment_mail(reservation_id,event,event_key,message) VALUES($1,'AMOUNT_UPDATED',$2,'Your booking amount changed. Review the current amount and verified balance using your private payment link. Your pending reservation remains active until staff confirms or cancels it.') ON CONFLICT(event_key) DO NOTHING`,[id,`${id}:amount:${amount}:${a.toISOString()}:${b.toISOString()}`]);
       }
       await this.event(
         m,
@@ -464,7 +624,7 @@ export class ReservationManagementService {
       WHERE ${where} ORDER BY r.start_date_time,r.id LIMIT $6 OFFSET $7`,
       [
         ...args,
-        calendar ? 500 : q.pageSize,
+        calendar ? 5000 : q.pageSize,
         calendar ? 0 : (q.page - 1) * q.pageSize,
       ],
     );
@@ -472,7 +632,7 @@ export class ReservationManagementService {
       items,
       total: count[0]?.total ?? 0,
       page: calendar ? 1 : q.page,
-      pageSize: calendar ? 500 : q.pageSize,
+      pageSize: calendar ? 5000 : q.pageSize,
     };
   }
   private async record(m: EntityManager, user: AuthUserContext, id: string) {
@@ -544,7 +704,14 @@ export class ReservationManagementService {
       [id, action, actor, previous, next, reason ?? null],
     );
   }
-  async notifyCancellation(m: EntityManager, id: string, branchId: string, title: string, actorId: string | null = null) {
+  async notifyCancellation(
+    m: EntityManager,
+    id: string,
+    branchId: string,
+    title: string,
+    actorId: string | null = null,
+    href = `/reservations/list?reservationId=${encodeURIComponent(id)}`,
+  ) {
     const candidates = await m.query<Array<{ id: string; role: RoleName; overrides: Record<string, string> }>>(`
       SELECT u.id,u.role,COALESCE((SELECT jsonb_object_agg(p.permission_key,p.effect)
         FROM user_module_permissions p WHERE p.user_id=u.id),'{}'::jsonb) AS overrides
@@ -552,19 +719,19 @@ export class ReservationManagementService {
       WHERE u.status='ACTIVE' AND (
         u.role IN ('SUPER_ADMIN','IT_ADMIN')
         OR u.role IN ('HR_ADMIN','BRANCH_MANAGER') AND (
-          a.mode='ALL' OR a.mode='SELECTED' AND $1=ANY(a.branch_ids)
+          a.mode='ALL' OR a.mode='SELECTED' AND $1::varchar=ANY(a.branch_ids::varchar[])
           OR COALESCE(a.mode,'ASSIGNED')='ASSIGNED' AND (
-            u.branch_id=$1 OR u.role='HR_ADMIN' AND u.branch_id IS NULL
-            OR EXISTS(SELECT 1 FROM branches b WHERE b.id=$1 AND b.manager_user_id=u.id)))
-        OR u.role NOT IN ('SUPER_ADMIN','IT_ADMIN','HR_ADMIN','BRANCH_MANAGER') AND u.branch_id=$1
+            u.branch_id=$1::varchar OR u.role='HR_ADMIN' AND u.branch_id IS NULL
+            OR EXISTS(SELECT 1 FROM branches b WHERE b.id=$1::varchar AND b.manager_user_id=u.id)))
+        OR u.role NOT IN ('SUPER_ADMIN','IT_ADMIN','HR_ADMIN','BRANCH_MANAGER') AND u.branch_id=$1::varchar
       )`, [branchId]);
     const recipients = candidates.filter(u => canViewReservations(u.role, u.overrides)).map(u => u.id);
     if (!recipients.length) return;
     await m.query(`INSERT INTO notifications(id,user_id,branch_id,title,message,type,read,created_at,href,sender_name)
       SELECT gen_random_uuid()::text,u.id,$2,$3,'Open Reservations to review the booking.','INFO',false,now(),
-        '/reservations/list',COALESCE((SELECT name FROM users WHERE id=$4),'System')
-      FROM users u WHERE u.id=ANY($1::varchar[]) AND EXISTS(SELECT 1 FROM reservations WHERE id=$5)`,
-      [recipients,branchId,title,actorId,id]);
+        $4,COALESCE((SELECT name FROM users WHERE id=$5),'System')
+      FROM users u WHERE u.id=ANY($1::varchar[]) AND EXISTS(SELECT 1 FROM reservations WHERE id=$6)`,
+      [recipients,branchId,title,href,actorId,id]);
   }
   async notify(
     m: EntityManager,
@@ -575,15 +742,16 @@ export class ReservationManagementService {
     title: string,
     event: string,
     sendMail = true,
+    href = `/reservations/list?reservationId=${encodeURIComponent(id)}`,
   ) {
     const notices = await m.query<Array<{ id: string; user_id: string }>>(
       `INSERT INTO notifications(id,user_id,branch_id,title,message,type,read,created_at,href,sender_name)
-      SELECT gen_random_uuid()::text,u.id,$2,$5,'Open Reservations to review the booking.','INFO',false,now(),'/reservations/list',COALESCE((SELECT name FROM users WHERE id=$3),'System')
+      SELECT gen_random_uuid()::text,u.id,$2,$5,'Open Reservations to review the booking.','INFO',false,now(),$7,COALESCE((SELECT name FROM users WHERE id=$3),'System')
       FROM reservations r JOIN branches b ON b.id=r.branch_id JOIN users u ON (u.id=CASE WHEN $4='MANAGER' THEN b.manager_user_id ELSE r.created_by END OR ($6 AND u.role='SUPER_ADMIN'))
       WHERE r.id=$1 AND u.status='ACTIVE' AND u.id IS DISTINCT FROM $3
       AND ($4<>'MANAGER' OR u.role IN ('SUPER_ADMIN','HR_ADMIN','BRANCH_MANAGER'))
       RETURNING id,user_id`,
-      [id, branchId, actorId, recipient, title, !sendMail],
+      [id, branchId, actorId, recipient, title, !sendMail, href],
     );
     if (sendMail && notices.length)
       await m.query(
@@ -613,8 +781,8 @@ export class ReservationManagementService {
       );
       if (r.manual_payment_required && ['approve','check-in'].includes(action)) {
         const [paid] = await m.query<Array<{ total: number }>>('SELECT COALESCE(sum(amount),0)::float AS total FROM reservation_payments WHERE reservation_id=$1',[id]);
-        if (r.payment_hold_expired_at || r.status === 'PENDING' && +new Date(String(r.payment_hold_until))<=Date.now() || Number(paid.total)*100<Math.ceil(Number(r.amount)*Number(r.payment_deposit_percent)))
-          throw new ConflictException('Verified payment requirement is not met or the booking hold has expired. Use Payment Verification.');
+        if (r.payment_hold_expired_at || Number(paid.total)*100<Math.ceil(Number(r.amount)*Number(r.payment_deposit_percent)))
+          throw new ConflictException('Verified payment requirement is not met. Use Payment Verification.');
       }
       const next = transitions[action][String(r.status)];
       if (!next)
@@ -778,13 +946,17 @@ export class ReservationManagementService {
     );
     return this.settings(user, branchId);
   }
-  async summary(user: AuthUserContext, branchId?: string) {
+  async summary(user: AuthUserContext, branchId?: string): Promise<ReservationSummary> {
     const ids = this.scope(user, branchId);
     const rows = await this.db.query<Row[]>(
       `SELECT
       count(*) FILTER (WHERE (start_date_time AT TIME ZONE 'Asia/Manila')::date=(now() AT TIME ZONE 'Asia/Manila')::date)::int AS today,
       count(*) FILTER (WHERE start_date_time>now() AND status IN ('PENDING','CONFIRMED'))::int AS upcoming,
       count(*) FILTER (WHERE status='PENDING')::int AS pending,
+      (SELECT count(*)::int FROM reservation_payment_submissions payment_submission
+        JOIN reservations payment_reservation ON payment_reservation.id=payment_submission.reservation_id
+        WHERE payment_submission.verification_status='AWAITING_VERIFICATION'
+          AND ($1::varchar[] IS NULL OR payment_reservation.branch_id=ANY($1))) AS "awaitingPaymentVerification",
       count(*) FILTER (WHERE status='CHECKED_IN')::int AS "checkedIn",
       count(*) FILTER (WHERE status='COMPLETED')::int AS completed
       FROM reservations WHERE ($1::varchar[] IS NULL OR branch_id=ANY($1))`,
@@ -800,7 +972,156 @@ export class ReservationManagementService {
           AND b.start_at < now() AND b.end_at > now())`,
       [ids ?? null, active],
     );
-    return { ...rows[0], availableSpaces: spaces[0]?.count ?? 0 };
+    const summary = rows[0] ?? {};
+    return {
+      today: Number(summary.today ?? 0),
+      upcoming: Number(summary.upcoming ?? 0),
+      pending: Number(summary.pending ?? 0),
+      awaitingPaymentVerification: Number(summary.awaitingPaymentVerification ?? 0),
+      checkedIn: Number(summary.checkedIn ?? 0),
+      completed: Number(summary.completed ?? 0),
+      availableSpaces: Number(spaces[0]?.count ?? 0),
+    };
+  }
+  async listAppointments(user: AuthUserContext, q: ReservationAppointmentQueryDto) {
+    const ids = this.scope(user, q.branchId);
+    const [from, to] = this.range(
+      q.from ?? new Date(Date.now() - 86400000).toISOString(),
+      q.to ?? new Date(Date.now() + 60 * 86400000).toISOString(),
+      93,
+    );
+    return this.db.query<Row[]>(`SELECT a.id,a.reference,a.branch_id AS "branchId",b.name AS "branchName",
+      a.appointment_type AS "appointmentType",a.status,a.start_at AS "startAt",a.end_at AS "endAt",
+      a.customer_name AS "customerName",a.customer_email AS "customerEmail",a.customer_phone AS "customerPhone",
+      a.visitor_count AS "visitorCount",a.room_id AS "roomId",room.name AS "roomName",
+      a.assigned_staff_id AS "assignedStaffId",staff.name AS "assignedStaffName",a.notes,a.source
+      FROM reservation_appointments a JOIN branches b ON b.id=a.branch_id
+      LEFT JOIN rooms room ON room.id=a.room_id LEFT JOIN users staff ON staff.id=a.assigned_staff_id
+      WHERE a.start_at<$5 AND a.end_at>$4 AND ($1::varchar[] IS NULL OR a.branch_id=ANY($1))
+        AND ($2::varchar IS NULL OR a.status=$2) AND ($3::varchar IS NULL OR a.appointment_type=$3)
+      ORDER BY a.start_at,a.id LIMIT 5000`, [ids ?? null, q.status ?? null, q.appointmentType ?? null, from, to]);
+  }
+  private async appointmentRecord(m: EntityManager, id: string, user?: AuthUserContext) {
+    const [record] = await m.query<Row[]>(`SELECT a.id,a.reference,a.branch_id AS "branchId",b.name AS "branchName",
+      a.appointment_type AS "appointmentType",a.status,a.start_at AS "startAt",a.end_at AS "endAt",
+      a.customer_name AS "customerName",a.customer_email AS "customerEmail",a.customer_phone AS "customerPhone",
+      a.visitor_count AS "visitorCount",a.room_id AS "roomId",room.name AS "roomName",
+      a.assigned_staff_id AS "assignedStaffId",staff.name AS "assignedStaffName",a.notes,a.source,
+      a.created_at AS "createdAt",a.updated_at AS "updatedAt"
+      FROM reservation_appointments a JOIN branches b ON b.id=a.branch_id
+      LEFT JOIN rooms room ON room.id=a.room_id LEFT JOIN users staff ON staff.id=a.assigned_staff_id WHERE a.id=$1`, [id]);
+    if (!record) throw new NotFoundException('Appointment not found.');
+    if (user) this.authorize(user, String(record.branchId));
+    const events = await m.query<Row[]>(`SELECT action,previous_status AS "previousStatus",
+      new_status AS "newStatus",reason,created_at AS "createdAt" FROM reservation_appointment_events
+      WHERE appointment_id=$1 ORDER BY created_at,id`, [id]);
+    return { record, events };
+  }
+  async appointmentDetail(user: AuthUserContext, id: string) {
+    return this.appointmentRecord(this.db.manager, id, user);
+  }
+  private async saveAppointment(
+    m: EntityManager,
+    d: ReservationAppointmentDto | PublicReservationAppointmentDto,
+    source: 'INTERNAL' | 'PUBLIC_PORTAL',
+    actorId: string | null,
+    idempotencyKey?: string,
+    publicPayloadHash?: string,
+  ) {
+    const [start, end] = this.range(d.startAt, d.endAt, 1);
+    if (start.getTime() < Date.now() - 60000) throw new BadRequestException('Past appointments are not allowed.');
+    const publicCondition = source === 'PUBLIC_PORTAL' ? ` AND ${publicReservationBranch('b')}` : '';
+    const [branch] = await m.query<Array<{ id: string }>>(
+      `SELECT b.id FROM branches b WHERE b.id=$1 AND b.is_active${publicCondition}`, [d.branchId],
+    );
+    if (!branch) throw new BadRequestException('Choose an active branch that accepts appointments.');
+    const [settings] = await m.query<Row[]>('SELECT * FROM reservation_settings WHERE branch_id=$1', [d.branchId]);
+    this.enforceBookingWindow(settings, start, end);
+    if (start.getTime() < Date.now() + Number(settings?.min_advance_minutes ?? 0) * 60000)
+      throw new BadRequestException('More advance notice is required.');
+    if (start.getTime() > Date.now() + Number(settings?.max_advance_days ?? 365) * 86400000)
+      throw new BadRequestException('Appointment is too far in advance.');
+
+    let roomId: string | null = null;
+    const requestedRoomId = 'roomId' in d ? d.roomId : undefined;
+    if (requestedRoomId) {
+      const room = await this.lockRoom(m, requestedRoomId);
+      if (String(room.branch_id) !== d.branchId || !room.is_active || ['MAINTENANCE','INACTIVE'].includes(String(room.status)))
+        throw new BadRequestException('Choose an active room in the selected branch.');
+      if (d.visitorCount > Number(room.capacity)) throw new BadRequestException('Visitor count exceeds the assigned room capacity.');
+      if (+end - +start < Number(room.min_minutes) * 60000 || +end - +start > Number(room.max_minutes) * 60000)
+        throw new BadRequestException('Appointment duration is outside the assigned room limits.');
+      if (await this.conflict(m, requestedRoomId, start, end, undefined, d.visitorCount))
+        throw new ConflictException('The assigned room is already reserved or blocked for this period.');
+      roomId = requestedRoomId;
+    }
+    const staffId = 'assignedStaffId' in d ? d.assignedStaffId ?? null : null;
+    if (staffId) {
+      const [staff] = await m.query<Array<{ id: string }>>(
+        `SELECT id FROM users WHERE id=$1 AND branch_id=$2 AND status='ACTIVE'`, [staffId, d.branchId],
+      );
+      if (!staff) throw new BadRequestException('Choose active staff assigned to this branch.');
+    }
+    const id = randomUUID();
+    const reference = `APT-${Date.now().toString(36).toUpperCase()}-${id.slice(0,8).toUpperCase()}`;
+    await m.query(`INSERT INTO reservation_appointments(id,reference,idempotency_key,public_payload_hash,branch_id,
+      appointment_type,customer_name,customer_email,customer_phone,start_at,end_at,visitor_count,assigned_staff_id,
+      room_id,notes,status,source,created_by)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'PENDING',$16,$17)`,
+    [id,reference,idempotencyKey ?? null,publicPayloadHash ?? null,
+      d.branchId,d.appointmentType,d.customerName,d.customerEmail,d.customerPhone,start,end,d.visitorCount,staffId,
+      roomId,d.notes?.trim() || null,source,actorId]);
+    await m.query(`INSERT INTO reservation_appointment_events(appointment_id,action,actor_id,new_status,reason)
+      VALUES($1,'CREATED',$2,'PENDING',$3)`, [id,actorId,source === 'PUBLIC_PORTAL' ? 'Public appointment request' : null]);
+    return id;
+  }
+  async createAppointment(user: AuthUserContext, d: ReservationAppointmentDto) {
+    this.authorize(user,d.branchId,true);
+    return this.db.transaction(async (m) => {
+      const id = await this.saveAppointment(m,d,'INTERNAL',user.userId);
+      return this.appointmentRecord(m,id,user);
+    });
+  }
+  async createPublicAppointment(d: PublicReservationAppointmentDto) {
+    const payloadHash = createHash('sha256').update(JSON.stringify({
+      branchId:d.branchId,appointmentType:d.appointmentType,customerName:d.customerName,
+      customerEmail:d.customerEmail,customerPhone:d.customerPhone,startAt:d.startAt,endAt:d.endAt,
+      visitorCount:d.visitorCount,notes:d.notes ?? '',termsVersion:d.termsVersion,
+    })).digest('hex');
+    return this.db.transaction(async (m) => {
+      await m.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[d.idempotencyKey]);
+      const [existing] = await m.query<Array<{ id: string; public_payload_hash: string }>>(
+        'SELECT id,public_payload_hash FROM reservation_appointments WHERE idempotency_key=$1',[d.idempotencyKey],
+      );
+      if (existing) {
+        if (existing.public_payload_hash !== payloadHash)
+          throw new ConflictException('This appointment submission key was already used for different details.');
+        const { record } = await this.appointmentRecord(m,existing.id);
+        return { reference:record.reference,status:record.status,appointmentType:record.appointmentType,startAt:record.startAt,endAt:record.endAt,branchName:record.branchName };
+      }
+      const id = await this.saveAppointment(m,d,'PUBLIC_PORTAL',null,d.idempotencyKey,payloadHash);
+      const { record } = await this.appointmentRecord(m,id);
+      return { reference:record.reference,status:record.status,appointmentType:record.appointmentType,startAt:record.startAt,endAt:record.endAt,branchName:record.branchName };
+    });
+  }
+  async transitionAppointment(user: AuthUserContext,id: string,action: string,reason?: string) {
+    const next: Record<string,Record<string,string>> = {
+      confirm:{PENDING:'CONFIRMED'},cancel:{PENDING:'CANCELLED',CONFIRMED:'CANCELLED'},
+      complete:{CONFIRMED:'COMPLETED'},'no-show':{CONFIRMED:'NO_SHOW'},
+    };
+    const result = await this.db.transaction(async (m) => {
+      const [appointment] = await m.query<Row[]>('SELECT * FROM reservation_appointments WHERE id=$1 FOR UPDATE',[id]);
+      if (!appointment) throw new NotFoundException('Appointment not found.');
+      this.authorize(user,String(appointment.branch_id),true);
+      const status=String(appointment.status),target=next[action]?.[status];
+      if (!target) throw new ConflictException('Appointment action is unavailable for its current status.');
+      if (action==='cancel' && !reason?.trim()) throw new BadRequestException('A cancellation reason is required.');
+      await m.query('UPDATE reservation_appointments SET status=$2,updated_at=now() WHERE id=$1',[id,target]);
+      await m.query(`INSERT INTO reservation_appointment_events(appointment_id,action,actor_id,previous_status,new_status,reason)
+        VALUES($1,$2,$3,$4,$5,$6)`,[id,action.toUpperCase(),user.userId,status,target,reason?.trim()||null]);
+      return this.appointmentRecord(m,id,user);
+    });
+    return result;
   }
   async report(
     user: AuthUserContext,
@@ -825,5 +1146,100 @@ export class ReservationManagementService {
       GROUP BY br.name ORDER BY total DESC,br.name`,
       [ids ?? null, a, b],
     );
+  }
+  async salesReport(
+    user: AuthUserContext,
+    query: ReservationSalesReportQueryDto,
+  ): Promise<ReservationSalesReportResult> {
+    const ids = this.scope(user, query.branchId);
+    const maxDays = query.period === 'month' ? 31 : query.period === 'week' ? 7 : 1;
+    const [from, to] = this.range(query.from, query.to, maxDays);
+    const scopeParams = [ids ?? null, from, to];
+    const ledgerCte = `WITH ledger_entries AS (
+      SELECT p.id::text AS id,'PAYMENT'::text AS transaction_type,p.reservation_id,p.created_at AS transaction_at,
+        p.amount,p.method,p.reference AS transaction_reference
+      FROM reservation_payments p
+      UNION ALL
+      SELECT f.id::text AS id,'REFUND'::text AS transaction_type,f.reservation_id,f.created_at AS transaction_at,
+        -f.amount AS amount,'REFUND'::text AS method,f.reference AS transaction_reference
+      FROM reservation_payment_refunds f
+    )`;
+    const scopedLedger = `FROM ledger_entries t
+      JOIN reservations r ON r.id=t.reservation_id
+      JOIN branches b ON b.id=r.branch_id
+      LEFT JOIN rooms room ON room.id=r.room_id
+      WHERE t.transaction_at >= $2 AND t.transaction_at < $3
+        AND ($1::varchar[] IS NULL OR r.branch_id=ANY($1))`;
+    const [summaryRows, dailyRows, records] = await Promise.all([
+      this.db.query<Row[]>(`${ledgerCte}
+        SELECT COALESCE(sum(t.amount) FILTER(WHERE t.transaction_type='PAYMENT'),0)::float AS "grossSales",
+          COALESCE(sum(-t.amount) FILTER(WHERE t.transaction_type='REFUND'),0)::float AS refunds,
+          COALESCE(sum(t.amount),0)::float AS "netSales",
+          count(*)::int AS "transactionCount",
+          count(*) FILTER(WHERE t.transaction_type='PAYMENT')::int AS "paymentCount",
+          count(*) FILTER(WHERE t.transaction_type='REFUND')::int AS "refundCount",
+          count(DISTINCT r.id)::int AS "reservationCount"
+        ${scopedLedger}`,
+      scopeParams),
+      this.db.query<Row[]>(`${ledgerCte}
+        SELECT (t.transaction_at AT TIME ZONE 'Asia/Manila')::date::text AS date,
+          COALESCE(sum(t.amount) FILTER(WHERE t.transaction_type='PAYMENT'),0)::float AS "grossSales",
+          COALESCE(sum(-t.amount) FILTER(WHERE t.transaction_type='REFUND'),0)::float AS refunds,
+          COALESCE(sum(t.amount),0)::float AS "netSales",
+          count(*)::int AS "transactionCount"
+        ${scopedLedger}
+        GROUP BY (t.transaction_at AT TIME ZONE 'Asia/Manila')::date
+        ORDER BY (t.transaction_at AT TIME ZONE 'Asia/Manila')::date`,
+      scopeParams),
+      this.db.query<Row[]>(`${ledgerCte}
+        SELECT t.id,t.transaction_type AS "transactionType",r.id AS "reservationId",r.reference,
+          t.transaction_at AS "transactionAt",b.name AS "branchName",room.name AS "spaceName",
+          r.customer_name AS "customerName",t.method,t.transaction_reference AS "transactionReference",
+          t.amount::float AS amount,r.amount::float AS "reservationAmount",r.payment_status AS "paymentStatus"
+        ${scopedLedger}
+        ORDER BY t.transaction_at DESC,t.id DESC LIMIT $4 OFFSET $5`,
+      [...scopeParams, query.pageSize, (query.page - 1) * query.pageSize]),
+    ]);
+    const summary = summaryRows[0] ?? {};
+    const number = (value: unknown) => Number(value ?? 0);
+    return {
+      period: query.period,
+      summary: {
+        grossSales: number(summary.grossSales),
+        refunds: number(summary.refunds),
+        netSales: number(summary.netSales),
+        transactionCount: number(summary.transactionCount),
+        paymentCount: number(summary.paymentCount),
+        refundCount: number(summary.refundCount),
+        reservationCount: number(summary.reservationCount),
+      },
+      dailyBreakdown: dailyRows.map((row) => ({
+        date: String(row.date),
+        grossSales: number(row.grossSales),
+        refunds: number(row.refunds),
+        netSales: number(row.netSales),
+        transactionCount: number(row.transactionCount),
+      })),
+      records: records.map((row) => ({
+        id: String(row.id),
+        transactionType: row.transactionType === 'REFUND' ? 'REFUND' : 'PAYMENT',
+        reservationId: String(row.reservationId),
+        reference: nullableText(row.reference),
+        transactionAt: row.transactionAt instanceof Date
+          ? row.transactionAt.toISOString()
+          : String(row.transactionAt),
+        branchName: String(row.branchName),
+        spaceName: nullableText(row.spaceName),
+        customerName: nullableText(row.customerName),
+        method: String(row.method),
+        transactionReference: nullableText(row.transactionReference),
+        amount: number(row.amount),
+        reservationAmount: number(row.reservationAmount),
+        paymentStatus: String(row.paymentStatus),
+      })),
+      totalRecords: number(summary.transactionCount),
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 }

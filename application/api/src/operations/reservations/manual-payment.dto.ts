@@ -1,9 +1,13 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -75,6 +79,15 @@ export class PaymentDecisionDto {
 }
 export class PaymentQueueDto {
   @IsOptional() @IsString() @MaxLength(100) branchId?: string;
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? [value] : value))
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(100, { each: true })
+  reservationIds?: string[];
   @IsOptional() @IsIn(['BANK_TRANSFER', 'GCASH']) method?: string;
   @IsOptional()
   @IsIn([

@@ -21,7 +21,13 @@ describe('private payment persistence errors', () => {
         new QueryFailedError(
           'secret SQL',
           ['private-proof-bytes', 'receiving-account'],
-          Object.assign(new Error('private driver details'),{code}),
+          Object.assign(new Error('private driver details'), {
+            code,
+            schema: 'public',
+            table: 'reservation_payments',
+            column: 'amount',
+            constraint: 'reservation_payments_amount_check',
+          }),
         ),
         host,
       );
@@ -30,6 +36,7 @@ describe('private payment persistence errors', () => {
       expect(JSON.stringify(warn.mock.calls)).not.toContain(
         'receiving-account',
       );
+      expect(JSON.stringify(warn.mock.calls)).toContain('reservation_payments');
     } finally {
       warn.mockRestore();
     }

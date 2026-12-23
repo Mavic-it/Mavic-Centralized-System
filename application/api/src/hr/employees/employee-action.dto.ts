@@ -1,4 +1,4 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   ArrayUnique,
@@ -8,11 +8,14 @@ import {
   IsEmail,
   IsIn,
   IsOptional,
+  IsObject,
   IsString,
   Length,
   MaxLength,
   Matches,
+  ValidateNested,
 } from 'class-validator';
+import { UpdateEmployeeHrProfileDto } from './employee-hr-profile.dto.js';
 import {
   EMPLOYMENT_TYPES,
   EMPLOYEE_STATUSES,
@@ -31,6 +34,10 @@ export class UpdateEmployeeDto {
   workBranchIds?: string[];
   @IsOptional() @IsBoolean() allWorkBranches?: boolean;
   @IsOptional() @IsDateString() effectiveDate?: string;
+  @IsOptional() @Transform(trim) @IsString() @Length(1, 100) firstName?: string;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(100) middleName?: string;
+  @IsOptional() @Transform(trim) @IsString() @Length(1, 100) lastName?: string;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(30) suffix?: string;
   @IsOptional() @Transform(trim) @IsString() @Length(1, 200) name?: string;
   @IsOptional()
   @Transform(({ value }) =>
@@ -61,6 +68,11 @@ export class UpdateEmployeeDto {
   @IsOptional()
   @IsIn(EMPLOYEE_STATUSES)
   status?: (typeof EMPLOYEE_STATUSES)[number];
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => UpdateEmployeeHrProfileDto)
+  hrProfile?: UpdateEmployeeHrProfileDto;
 }
 
 export class AddEmployeeDocumentDto {

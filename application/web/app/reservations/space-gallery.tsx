@@ -80,8 +80,18 @@ export function SpaceGallery({ spaces, canManage, onEdit, onBlock }: Props) {
                 <p className={s.branch}>{space.branchName}{space.floor ? ` · ${space.floor}` : ""}</p>
                 <div className={s.facts}>
                   <span><Users size={15} aria-hidden="true" /> Up to {space.capacity} guests</span>
-                  <span><Wallet size={15} aria-hidden="true" /> {money(space.hourlyRate)} / hour</span>
+                  <span><Wallet size={15} aria-hidden="true" /> {space.pricingModel === "PACKAGE" ? `${money(space.packagePrice ?? 0)} / package` : `${money(space.hourlyRate)} / hour`}</span>
                 </div>
+                {space.pricingModel === "PACKAGE" ? (
+                  <p className={s.branch}>
+                    Includes {space.includedDurationMinutes ?? 0} minutes.
+                    {space.extensionsAllowed
+                      ? ` Extensions: ${money(space.extensionPrice ?? 0)} per ${space.extensionIntervalMinutes ?? 0} minutes, up to ${space.maxExtensionMinutes ?? 0} minutes.`
+                      : " Extensions disabled."}
+                  </p>
+                ) : canManage && space.type === "COWORKING_DESK" ? (
+                  <p className={s.branch}>This coworking space is billed hourly. Edit the space to configure a package and extensions.</p>
+                ) : null}
                 {canManage && <div className={s.actions}>
                   <button type="button" className={s.edit} onClick={() => onEdit(space)}>Edit space <ArrowUpRight size={15} aria-hidden="true" /></button>
                   <button type="button" className={s.block} onClick={() => onBlock(space)}><Ban size={15} aria-hidden="true" /> Block time</button>

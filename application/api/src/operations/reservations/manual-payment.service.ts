@@ -250,10 +250,6 @@ export class ManualPaymentService {
       true,
       branchId,
     );
-    if (d.reminderMinutes >= d.holdMinutes)
-      throw new BadRequestException(
-        'Reminder must be shorter than the payment hold, or zero to disable.',
-      );
     await this.db.transaction(async (m) => {
       await m.query(
         `INSERT INTO reservation_payment_policy(branch_id,hold_minutes,review_minutes,reminder_minutes,deposit_percent,updated_by)
@@ -347,10 +343,7 @@ export class ManualPaymentService {
       reservationStatus: r.status,
       holdUntil: r.payment_hold_until,
       paymentDeadline: r.payment_deadline,
-      expired:
-        Boolean(r.payment_hold_expired_at) ||
-        (r.status === 'PENDING' &&
-          new Date(String(r.payment_hold_until)).getTime() <= Date.now()),
+      expired: Boolean(r.payment_hold_expired_at),
       required: Boolean(r.manual_payment_required),
       submissions,
       accounts: await this.publicAccounts(String(r.branch_id), true),
@@ -383,12 +376,17 @@ export class ManualPaymentService {
           throw new ConflictException(
             'This booking cannot accept proof. Contact the branch for payment reconciliation.',
           );
+        const [balance] = await m.query<Array<{ amount: number }>>(
+          `SELECT (COALESCE((SELECT sum(amount) FROM reservation_payments WHERE reservation_id=$1),0)-
+            COALESCE((SELECT sum(amount) FROM reservation_payment_refunds WHERE reservation_id=$1),0))::float AS amount`,
+          [r.id],
+        );
         if (
-          r.status === 'PENDING' &&
-          new Date(String(r.payment_hold_until)).getTime() <= Date.now()
+          Math.round(Number(balance.amount) * 100) >=
+          Math.round(Number(r.amount) * 100)
         )
           throw new ConflictException(
-            'Booking hold expired. Contact the branch before sending money.',
+            'This booking is already fully paid. Contact the branch if another payment needs review.',
           );
         const [account] = await m.query<Row[]>(
           `SELECT ${accountFields} FROM reservation_payment_accounts WHERE id=$1 AND is_active AND (branch_id=$2 OR branch_id IS NULL) FOR SHARE`,
@@ -424,10 +422,8 @@ export class ManualPaymentService {
             d.notes ?? null,
           ],
         );
-        // One bounded review window, anchored to the original payment deadline, never reset by resubmission.
         await m.query(
-          `UPDATE reservations SET payment_status='AWAITING_VERIFICATION',payment_hold_until=LEAST(start_date_time,
-          payment_deadline+make_interval(mins=>payment_review_minutes)),updated_at=now() WHERE id=$1`,
+          `UPDATE reservations SET payment_status='AWAITING_VERIFICATION',updated_at=now() WHERE id=$1`,
           [r.id],
         );
         await this.audit(
@@ -444,13 +440,15 @@ export class ManualPaymentService {
           String(r.id),
           'PAYMENT_SUBMITTED',
           `${String(s.id)}:submitted`,
-          'Payment submitted — awaiting verification. Staff will check the actual company transaction records. Uploading proof does not confirm your booking.',
+          'Payment submitted and is awaiting verification. Staff will check the actual company transaction records. Uploading proof does not confirm your booking.',
         );
         await this.reservations.notifyCancellation(
           m,
           String(r.id),
           String(r.branch_id),
           `Payment awaiting verification: ${reference}`,
+          null,
+          `/reservations/payments?paymentId=${encodeURIComponent(String(s.id))}`,
         );
         return { id: s.id, status: 'AWAITING_VERIFICATION' };
       });
@@ -478,12 +476,17 @@ export class ManualPaymentService {
       `SELECT s.id,r.id AS "reservationId",r.reference,r.customer_name AS "customerName",b.name AS "branchName",
       room.name AS "spaceName",r.start_date_time AS "startAt",r.amount::float AS "totalAmount",s.payment_method AS "paymentMethod",
       s.submitted_amount::float AS "submittedAmount",s.transaction_reference AS "transactionReference",s.submitted_at AS "submittedAt",s.verification_status AS status,
-      (r.payment_hold_expired_at IS NOT NULL OR r.status='PENDING' AND r.payment_hold_until<=now()) AS "needsReconciliation",count(*) OVER()::int AS total
+      (r.payment_hold_expired_at IS NOT NULL) AS "needsReconciliation",count(*) OVER()::int AS total
       FROM reservation_payment_submissions s JOIN reservations r ON r.id=s.reservation_id JOIN branches b ON b.id=r.branch_id LEFT JOIN rooms room ON room.id=r.room_id
       WHERE ($1::varchar[] IS NULL OR r.branch_id=ANY($1)) AND ($2::varchar IS NULL OR r.branch_id=$2)
       AND ($3::varchar IS NULL OR s.verification_status=$3) AND ($4::varchar IS NULL OR s.payment_method=$4)
       AND ($5::timestamptz IS NULL OR s.submitted_at>=$5) AND ($6::timestamptz IS NULL OR s.submitted_at<$6)
       AND ($7::varchar IS NULL OR r.reference ILIKE '%'||$7||'%' OR r.customer_name ILIKE '%'||$7||'%')
+      AND ($9::varchar[] IS NULL OR (r.id=ANY($9::varchar[]) AND s.id=(
+        SELECT latest.id FROM reservation_payment_submissions latest
+        WHERE latest.reservation_id=r.id
+        ORDER BY latest.submitted_at DESC,latest.id DESC LIMIT 1
+      )))
       ORDER BY s.submitted_at DESC LIMIT 50 OFFSET $8`,
       [
         selectedBranchScope(user) ?? null,
@@ -494,6 +497,7 @@ export class ManualPaymentService {
         q.to ?? null,
         q.search || null,
         (q.page - 1) * 50,
+        q.reservationIds ?? null,
       ],
     );
   }
@@ -505,7 +509,7 @@ export class ManualPaymentService {
       s.verified_by AS "verifiedBy",s.verified_at AS "verifiedAt",s.verified_amount::float AS "verifiedAmount",s.submitted_at AS "submittedAt",
       r.branch_id AS "branchId",r.reference,r.customer_name AS "customerName",r.customer_email AS "customerEmail",r.customer_phone AS "customerPhone",
       r.amount::float AS "totalAmount",r.status AS "reservationStatus",r.start_date_time AS "startAt",r.end_date_time AS "endAt",
-      r.payment_hold_until AS "holdUntil",r.payment_hold_expired_at AS "expiredAt",(r.payment_hold_expired_at IS NOT NULL OR r.status='PENDING' AND r.payment_hold_until<=now()) AS "needsReconciliation",b.name AS "branchName",room.name AS "spaceName"
+      r.payment_hold_until AS "holdUntil",r.payment_hold_expired_at AS "expiredAt",(r.payment_hold_expired_at IS NOT NULL) AS "needsReconciliation",b.name AS "branchName",room.name AS "spaceName"
       FROM reservation_payment_submissions s JOIN reservations r ON r.id=s.reservation_id JOIN branches b ON b.id=r.branch_id
       LEFT JOIN rooms room ON room.id=r.room_id WHERE s.id=$1`,
       [id],
@@ -554,7 +558,7 @@ export class ManualPaymentService {
       String(info.branchId),
     );
     return this.db.transaction(async (m) => {
-      // Room -> reservation -> submission is the common ordering used by booking/expiry.
+      // Room -> reservation -> submission is the common ordering used by booking and payment review.
       const [context] = await m.query<Row[]>(
         'SELECT room_id FROM reservations WHERE id=$1',
         [info.reservationId],
@@ -720,10 +724,7 @@ export class ManualPaymentService {
             ? 'PARTIALLY_PAID'
             : next;
       let status = String(r.status);
-      const expired =
-        Boolean(r.payment_hold_expired_at) ||
-        (r.status === 'PENDING' &&
-          +new Date(String(r.payment_hold_until)) <= Date.now());
+      const expired = Boolean(r.payment_hold_expired_at);
       if (
         action === 'verify' &&
         total >= required &&
@@ -755,9 +756,15 @@ export class ManualPaymentService {
         );
       }
       await m.query(
-        `UPDATE reservations SET payment_status=$2,status=$3,approved_by=CASE WHEN status<>$3 AND $3='CONFIRMED' THEN $4 ELSE approved_by END,
-        approved_at=CASE WHEN status<>$3 AND $3='CONFIRMED' THEN now() ELSE approved_at END,updated_at=now() WHERE id=$1`,
-        [r.id, paymentStatus, status, user.userId],
+        `UPDATE reservations SET payment_status=$2,status=$3,approved_by=CASE WHEN $5::boolean THEN $4 ELSE approved_by END,
+        approved_at=CASE WHEN $5::boolean THEN now() ELSE approved_at END,updated_at=now() WHERE id=$1`,
+        [
+          r.id,
+          paymentStatus,
+          status,
+          user.userId,
+          status !== String(r.status) && status === 'CONFIRMED',
+        ],
       );
       await this.audit(
         m,
@@ -772,7 +779,7 @@ export class ManualPaymentService {
       const message =
         action === 'verify'
           ? `Staff verified your payment. ${expired || !['PENDING', 'CONFIRMED'].includes(status) ? 'Your booking requires staff reconciliation; payment verification does not restore an expired or cancelled booking.' : status === 'CONFIRMED' ? 'Your reservation is confirmed.' : 'More payment is required before your booking can be confirmed.'}`
-          : `Payment ${action === 'reject' ? 'declined' : 'resubmission requested'}: ${d.notes}. Use your private booking link to submit corrected proof before the hold expires.`;
+          : `Payment ${action === 'reject' ? 'declined' : 'resubmission requested'}: ${d.notes}. Use your private booking link to submit corrected details. The reservation stays active until staff confirms or cancels it.`;
       await this.mail(
         m,
         String(r.id),
@@ -786,6 +793,7 @@ export class ManualPaymentService {
         String(r.branch_id),
         `Payment ${next.toLowerCase().replaceAll('_', ' ')}: ${String(r.reference)}`,
         user.userId,
+        `/reservations/payments?paymentId=${encodeURIComponent(id)}`,
       );
       return {
         status: next,

@@ -18,6 +18,10 @@ import { ReservationsWithoutRoomAssignment1793664000000 } from '../../database/m
 import { ReservationManagementService } from './reservation-management.service.js';
 import { ReservationMailService } from './reservation-mail.service.js';
 import { PublicClientBooking1794960000000 } from '../../database/migrations/1794960000000-PublicClientBooking.js';
+import { ReservationPackagePricing1796342400000 } from '../../database/migrations/1796342400000-ReservationPackagePricing.js';
+import { ReservationRoomCombinations1796342401000 } from '../../database/migrations/1796342401000-ReservationRoomCombinations.js';
+import { ReservationAppointments1796342402000 } from '../../database/migrations/1796342402000-ReservationAppointments.js';
+import { ReservationAppointmentPayloadHash1796342403000 } from '../../database/migrations/1796342403000-ReservationAppointmentPayloadHash.js';
 import type { AuthUserContext } from '../../foundation/auth/auth.context.js';
 
 describe.runIf(process.env.RESERVATION_DB_TEST === 'true')(
@@ -93,6 +97,10 @@ describe.runIf(process.env.RESERVATION_DB_TEST === 'true')(
       await new ReservationsWithoutRoomAssignment1793664000000().up(runner);
       await new PublicClientBooking1794960000000().up(runner); await new ManualReservationPayments1795046400000().up(runner);
       await new ManualReservationRefunds1795046401000().up(runner);
+      await new ReservationPackagePricing1796342400000().up(runner);
+      await new ReservationRoomCombinations1796342401000().up(runner);
+      await new ReservationAppointments1796342402000().up(runner);
+      await new ReservationAppointmentPayloadHash1796342403000().up(runner);
       await runner.query(`UPDATE rooms SET hourly_rate=100 WHERE id='room-a'`);
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date('2026-11-07T09:00:00+08:00'));
@@ -177,9 +185,28 @@ describe.runIf(process.env.RESERVATION_DB_TEST === 'true')(
       });
       expect(Number(updated.amount)).toBe(200);
     });
+    it('prevents changing a combined room type while an appointment still uses its allocation', async () => {
+      await runner.query(`INSERT INTO rooms(id,branch_id,name,floor,capacity,status,type,is_active,hourly_rate)
+        VALUES('room-combined','a','Combined room','2',12,'AVAILABLE','COMBINED_MEETING_ROOM',true,1800);
+        INSERT INTO reservation_room_members(combination_room_id,physical_room_id) VALUES('room-combined','room-a');
+        INSERT INTO reservation_appointments(id,reference,branch_id,appointment_type,customer_name,customer_email,
+          customer_phone,start_at,end_at,visitor_count,room_id,status,source)
+        VALUES('appointment-room','APT-test','a','OFFICE_VISIT','Visitor','visitor@example.test','09170000001',
+          now()+interval '2 days',now()+interval '2 days 1 hour',2,'room-combined','CONFIRMED','INTERNAL')`);
+
+      await expect(service.saveSpace(manager, {
+        branchId: 'a', name: 'Combined room', floor: '2', capacity: 12,
+        type: 'MEETING_ROOM', hourlyRate: 1000, isActive: true,
+      }, 'room-combined')).rejects.toThrow('assigned to an appointment');
+    });
     it('queues committed notices and sends only to currently authorized recipients', async () => {
       const reservation = await service.create(staff, input());
       await service.transition(manager, String(reservation.id), 'approve');
+      const notificationLinks = await runner.query<Array<{ href: string }>>(
+        'SELECT href FROM notifications WHERE href=$1',
+        [`/reservations/list?reservationId=${String(reservation.id)}`],
+      );
+      expect(notificationLinks.length).toBeGreaterThan(0);
       const pending = await runner.query<
         Array<{ event: string; user_id: string }>
       >(`SELECT event,user_id FROM reservation_mail_outbox ORDER BY event`);

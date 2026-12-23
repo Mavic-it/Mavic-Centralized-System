@@ -10,6 +10,14 @@ export type Space = {
   capacity: number;
   description: string | null;
   hourlyRate: number;
+  pricingModel?: "HOURLY" | "PACKAGE";
+  packagePrice?: number;
+  includedDurationMinutes?: number;
+  extensionIntervalMinutes?: number;
+  extensionPrice?: number;
+  maxExtensionMinutes?: number;
+  extensionsAllowed?: boolean;
+  roomIds?: string[];
   bufferMinutes: number;
   status: string;
   isActive: boolean;
@@ -30,11 +38,80 @@ export type Booking = {
   guestCount: number;
   amount: number;
   paymentStatus: string;
+  appointmentType?: string;
+};
+export type Appointment = {
+  id: string;
+  reference: string;
+  branchId: string;
+  branchName: string;
+  appointmentType: string;
+  status: string;
+  startAt: string;
+  endAt: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  visitorCount: number;
+  roomName: string | null;
+  notes: string | null;
+  source: string;
+};
+export type ReservationQuote = {
+  amount: number;
+  pricingModel: "HOURLY" | "PACKAGE";
+  durationMinutes: number;
+  includedDurationMinutes: number;
+  extensionDurationMinutes: number;
+  baseAmount: number;
+  extensionAmount: number;
+  totalAmount: number;
+  currency: "PHP";
+};
+export type SalesReportPeriod = "month" | "week" | "day";
+export type SalesReportRecord = {
+  id: string;
+  transactionType: "PAYMENT" | "REFUND";
+  reservationId: string;
+  reference: string | null;
+  transactionAt: string;
+  branchName: string;
+  spaceName: string | null;
+  customerName: string | null;
+  method: string;
+  transactionReference: string | null;
+  amount: number;
+  reservationAmount: number;
+  paymentStatus: string;
+};
+export type SalesReportResponse = {
+  period: SalesReportPeriod;
+  summary: {
+    grossSales: number;
+    refunds: number;
+    netSales: number;
+    transactionCount: number;
+    paymentCount: number;
+    refundCount: number;
+    reservationCount: number;
+  };
+  dailyBreakdown: {
+    date: string;
+    grossSales: number;
+    refunds: number;
+    netSales: number;
+    transactionCount: number;
+  }[];
+  records: SalesReportRecord[];
+  totalRecords: number;
+  page: number;
+  pageSize: number;
 };
 export type Summary = {
   today: number;
   upcoming: number;
   pending: number;
+  awaitingPaymentVerification: number;
   checkedIn: number;
   completed: number;
   availableSpaces: number;

@@ -6,7 +6,8 @@ import { resolve } from "node:path";
 import { LoadingTable } from "./components/content-loading";
 import { LeavePageLoading, LeaveRequestsLoading } from "./leave/leave-loading";
 import { ReservationCalendarSkeleton, ReservationPageSkeleton } from "./reservations/reservation-skeleton";
-import { BookingCalendar } from "./reservations/workspace";
+import { BookingCalendar, reservationNavigationSections } from "./reservations/workspace";
+import LegacyPaymentsLoading from "./(workspace)/reservations/payments/loading";
 import { DtrLoading } from "./attendance/dtr-loading";
 import { AttendanceRecordsLoading, WeeklyRosterLoading } from "./attendance/attendance-loading";
 import { ObPageLoading } from "./attendance/official-business/ob-loading";
@@ -73,10 +74,23 @@ describe("content-aware loading", () => {
     expect(headers(markup(<CollectionSkeleton layout="table" kind="tasks" />))).toHaveLength(6);
     expect(headers(markup(<CollectionSkeleton layout="table" kind="incidents" />))).toHaveLength(7);
   });
-  it("does not render booking totals on settings and payment routes", () => {
-    for (const section of ["settings", "payments"] as const) {
+  it("does not render booking totals on settings", () => {
+    for (const section of ["settings"] as const) {
       expect(markup(<ReservationPageSkeleton section={section} />)).not.toContain("Available spaces");
     }
+  });
+  it("omits the payment section and uses the combined list for the legacy route fallback", () => {
+    expect(reservationNavigationSections.map(({ key }) => key)).not.toContain("payments");
+
+    const html = markup(<LegacyPaymentsLoading />);
+    const tabsStart = html.indexOf(`class="${reservation.tabs}"`);
+    const panelStart = html.indexOf("<section", tabsStart);
+    const tabsHtml = html.slice(tabsStart, panelStart);
+
+    expect((tabsHtml.match(/loading-action/g) ?? [])).toHaveLength(5);
+    expect(html).toContain("<h2>All reservations</h2>");
+    expect(html).toContain("Loading reservations and payment details");
+    expect(html).not.toContain("Payment Verification");
   });
 });
 
@@ -100,7 +114,7 @@ it("writes all-module responsive loading previews", () => {
     "leave-settings": <LeavePageLoading section="settings" />, "leave-reports": <LeavePageLoading section="reports" />,
     "reservation-calendar": <ReservationPageSkeleton />, "reservation-spaces": <ReservationPageSkeleton section="spaces" />,
     "reservation-list": <ReservationPageSkeleton section="list" />, "reservation-reports": <ReservationPageSkeleton section="reports" />,
-    "reservation-settings": <ReservationPageSkeleton section="settings" />, "reservation-payments": <ReservationPageSkeleton section="payments" />,
+    "reservation-settings": <ReservationPageSkeleton section="settings" />, "reservation-payments": <LegacyPaymentsLoading />,
     attendance: <AttendanceRecordsLoading canManage />, roster: <WeeklyRosterLoading />, dtr: <DtrLoading canManage />, "dtr-summary": <DtrLoading kind="summary" />,
     ob: <ObPageLoading />, "schedule-week": <EmployeeScheduleLoading />, "schedule-month": <EmployeeScheduleLoading period="month" />,
     inventory: <InventoryOverviewLoading />, "inventory-items": <InventoryItemsLoading />, tasks: <CollectionSkeleton />, "tasks-table": <CollectionSkeleton layout="table" />,

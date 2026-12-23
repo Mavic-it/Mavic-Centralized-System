@@ -23,6 +23,17 @@ const booking = {
 };
 
 describe('reservation management trust boundary', () => {
+  it('includes the scoped payment verification queue count in the summary', async () => {
+    const query = vi.fn(async (sql: string) =>
+      sql.includes('reservation_payment_submissions')
+        ? [{ today: 0, upcoming: 0, pending: 0, awaitingPaymentVerification: 3, checkedIn: 0, completed: 0 }]
+        : [{ count: 0 }],
+    );
+    const summary = await new ReservationManagementService({ query } as unknown as DataSource).summary(manager);
+    expect(summary.awaitingPaymentVerification).toBe(3);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('verification_status=\'AWAITING_VERIFICATION\''), [['branch-1']]);
+  });
+
   it('rejects unassigned branches and technical-only roles before querying data', async () => {
     const query = vi.fn();
     const service = new ReservationManagementService({
@@ -60,7 +71,7 @@ describe('reservation management trust boundary', () => {
         return [{ is_active: true }];
       if (sql.includes('SELECT type,capacity,buffer_minutes FROM rooms'))
         return [{ type: 'MEETING_ROOM', capacity: 4, buffer_minutes: 0 }];
-      if (sql.includes('FROM rooms WHERE id=$1 FOR UPDATE'))
+      if (sql.includes('SELECT * FROM rooms WHERE id=$1'))
         return [
           {
             id: 'room-1',
@@ -75,8 +86,8 @@ describe('reservation management trust boundary', () => {
           },
         ];
       if (sql.includes('FROM reservation_settings')) return [];
-      if (sql.includes('FROM reservations WHERE room_id'))
-        return [{ id: 'existing' }];
+      if (sql.includes('FROM reservations r'))
+        return [{ start: new Date('2099-10-31T09:00:00+08:00'), end: new Date('2099-10-31T10:00:00+08:00'), guests: 1 }];
       return [];
     });
     const db = {
@@ -134,6 +145,27 @@ describe('reservation management trust boundary', () => {
     expect(query).toHaveBeenCalledWith(
       expect.stringContaining('lower(r.customer_email)=lower($2)'),
       [['branch-1'], 'Alex@Example.Test'],
+    );
+  });
+
+  it('returns a larger bounded result set for the combined calendar', async () => {
+    const query = vi.fn(async (sql: string) =>
+      sql.includes('count(*)') ? [{ total: 1 }] : [{ id: 'booking-1' }],
+    );
+    const service = new ReservationManagementService({ query } as unknown as DataSource);
+
+    const result = await service.list(manager, {
+      from: '2099-10-31T00:00:00+08:00',
+      to: '2099-11-30T00:00:00+08:00',
+      page: 1,
+      pageSize: 20,
+    }, true);
+
+    expect(result.items).toHaveLength(1);
+    expect(result.pageSize).toBe(5000);
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('ORDER BY r.start_date_time,r.id LIMIT $6 OFFSET $7'),
+      expect.arrayContaining([5000, 0]),
     );
   });
 });

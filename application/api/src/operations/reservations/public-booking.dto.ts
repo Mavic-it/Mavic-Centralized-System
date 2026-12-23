@@ -11,7 +11,7 @@ export class PublicCancellationDto {
 }
 export class PublicSpaceQuery {
   @IsString() @MinLength(1) @MaxLength(100) branchId!: string;
-  @IsOptional() @IsIn(['MEETING_ROOM','CONFERENCE_ROOM','COWORKING_DESK']) type?: string;
+  @IsOptional() @IsIn(['MEETING_ROOM','COMBINED_MEETING_ROOM','CONFERENCE_ROOM','COWORKING_DESK']) type?: string;
 }
 export class PublicAvailabilityQuery extends PublicSpaceQuery {
   @IsString() @MinLength(1) @MaxLength(100) roomId!: string;
@@ -31,7 +31,7 @@ export class PublicBookingDto {
   @Matches(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\+08:00$/) startAt!: string;
   @Matches(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\+08:00$/) endAt!: string;
   @Type(() => Number) @IsInt() @Min(1) @Max(10000) guestCount!: number;
-  @Transform(trim) @IsString() @MinLength(2) @MaxLength(1000) purpose!: string;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(1000) purpose?: string;
   @Transform(trim) @IsString() @MinLength(2) @MaxLength(200) customerName!: string;
   @Transform(({value}) => typeof value === 'string' ? value.trim().toLowerCase() : value)
   @IsEmail() @MaxLength(320) customerEmail!: string;

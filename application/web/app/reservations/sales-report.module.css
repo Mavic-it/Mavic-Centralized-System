@@ -1,0 +1,292 @@
+.panel {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 18px;
+  margin-top: 18px;
+  min-width: 0;
+}
+.heading,
+.periodControls,
+.periodNavigation,
+.periodChoices,
+.recordsHeading,
+.pagination {
+  display: flex;
+  align-items: center;
+}
+.heading {
+  justify-content: space-between;
+  gap: 16px;
+}
+.heading h2,
+.recordsHeading h3 {
+  margin: 0;
+  font-size: var(--app-header-size);
+}
+.heading p {
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  margin: 5px 0 0;
+}
+.exportButton,
+.iconButton,
+.currentButton,
+.pagination button,
+.periodChoices button {
+  font: inherit;
+  cursor: pointer;
+}
+.exportButton,
+.currentButton,
+.pagination button,
+.iconButton,
+.periodChoices button {
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text-primary);
+  background: var(--surface);
+}
+.exportButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 11px;
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+.exportButton:disabled,
+.pagination button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.periodControls {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 17px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-secondary, var(--surface));
+}
+.periodChoices {
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface);
+}
+.periodChoices button {
+  min-height: 32px;
+  border-color: transparent;
+  padding: 5px 11px;
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+.periodChoices button[aria-pressed="true"] {
+  color: var(--primary-dark);
+  border-color: var(--border);
+  background: var(--primary-soft);
+  font-weight: 700;
+}
+.periodNavigation {
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.periodNavigation strong {
+  min-width: 190px;
+  text-align: center;
+  font-size: calc(13px * var(--app-text-scale, 1));
+}
+.iconButton {
+  width: 36px;
+  display: grid;
+  place-items: center;
+}
+.currentButton {
+  padding: 6px 10px;
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+.datePicker input {
+  min-height: 36px;
+  max-width: 160px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.summaryCard {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.summaryCard span,
+.summaryCard small,
+.recordsHeading span {
+  color: var(--text-secondary);
+  font-size: calc(11px * var(--app-text-scale, 1));
+}
+.summaryCard strong {
+  overflow-wrap: anywhere;
+  font-size: calc(17px * var(--app-text-scale, 1));
+}
+.breakdownWrap,
+.recordsWrap {
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.breakdownWrap {
+  margin-top: 17px;
+}
+.breakdown,
+.records {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+.breakdown caption,
+.records caption {
+  text-align: left;
+  font-weight: 700;
+  color: var(--text-primary);
+  padding: 0 0 8px;
+}
+.breakdown th,
+.breakdown td,
+.records th,
+.records td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.breakdown thead th,
+.records thead th {
+  color: var(--text-secondary);
+  font-size: calc(10px * var(--app-text-scale, 1));
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.recordsHeading {
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0 9px;
+}
+.recordsWrap {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.records {
+  min-width: 1050px;
+}
+.records tbody tr:hover {
+  background: var(--surface-secondary, var(--surface));
+}
+.recordLink {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-dark);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.refundAmount {
+  color: var(--status-danger, #a52c39);
+  font-weight: 700;
+}
+.pagination {
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.pagination span {
+  margin-right: auto;
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+.pagination button {
+  padding: 6px 10px;
+}
+.status,
+.empty,
+.error {
+  margin: 16px 0 0;
+  padding: 12px;
+  border-radius: 9px;
+  font-size: calc(13px * var(--app-text-scale, 1));
+}
+.status,
+.empty {
+  color: var(--text-secondary);
+  background: var(--surface-secondary, var(--surface));
+}
+.error {
+  color: var(--status-danger, #a52c39);
+  background: var(--status-danger-soft, #fff0f0);
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 900px) {
+  .summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 620px) {
+  .panel {
+    padding: 13px;
+  }
+  .heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .periodControls,
+  .periodNavigation {
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+  .periodNavigation strong {
+    flex: 1 1 160px;
+  }
+  .datePicker {
+    flex: 1 1 150px;
+  }
+  .datePicker input {
+    width: 100%;
+    max-width: none;
+  }
+}
+@media (max-width: 420px) {
+  .summary {
+    grid-template-columns: 1fr;
+  }
+  .periodChoices {
+    width: 100%;
+  }
+  .periodChoices button {
+    flex: 1;
+  }
+}

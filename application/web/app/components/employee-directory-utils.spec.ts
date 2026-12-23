@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { WorkspaceEmployee } from "../data/people";
 import {
   buildEmployeeCreatePayload,
+  buildEmployeeUpdatePayload,
   eligibleEmployeeManagers,
   employeeWorkBranchPayload,
   filterDirectoryEmployees,
@@ -75,6 +76,48 @@ describe("employee directory utilities", () => {
     expect(payload).not.toHaveProperty("lastName");
     expect(payload).not.toHaveProperty("suffix");
     expect(payload.managerEmployeeId).toBe("employee-manager-1");
+  });
+
+  it("nests HR profile values in the single employee update payload", () => {
+    const formData = new FormData();
+    formData.set("firstName", "Maya");
+    formData.set("lastName", "Santos");
+    formData.set("preferredName", " May ");
+    formData.set("personalEmail", "");
+    formData.set("basicSalary", "1250.50");
+    formData.set("probationary", "false");
+    formData.append("workBranchIds", "branch-1");
+    formData.append("workBranchIds", "branch-2");
+    formData.set("workBranchSelection", "on");
+
+    const payload = buildEmployeeUpdatePayload(formData);
+
+    expect(payload).toMatchObject({
+      firstName: "Maya",
+      lastName: "Santos",
+      allWorkBranches: false,
+      workBranchIds: ["branch-1", "branch-2"],
+      hrProfile: {
+        preferredName: "May",
+        basicSalary: 1250.5,
+        probationary: false,
+      },
+    });
+    expect(payload).not.toHaveProperty("preferredName");
+    expect(payload).not.toHaveProperty("basicSalary");
+  });
+
+  it("omits unchanged HR profile fields from the combined update", () => {
+    const formData = new FormData();
+    formData.set("preferredName", "Maya");
+    formData.set("basicSalary", "1250.50");
+
+    const payload = buildEmployeeUpdatePayload(formData, {
+      preferredName: "Maya",
+      basicSalary: 1250.5,
+    });
+
+    expect(payload).not.toHaveProperty("hrProfile");
   });
 
   it("offers only active manager and HR account holders as supervisor candidates", () => {

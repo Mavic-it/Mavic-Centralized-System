@@ -22,22 +22,81 @@ export function peakOccupancy(items: Occupancy[], start: Date, end: Date): numbe
   return peak;
 }
 
+/** Resource identifiers include the selected listing and every physical member. */
+export async function reservationRoomIds(m: EntityManager, roomId: string): Promise<string[]> {
+  const members = await m.query<Array<{ physical_room_id: string }>>(
+    'SELECT physical_room_id FROM reservation_room_members WHERE combination_room_id=$1 ORDER BY physical_room_id',
+    [roomId],
+  );
+  return [roomId, ...members.map((member) => String(member.physical_room_id))];
+}
+
+/** Lock all resources for one or more selections in stable order before allocating. */
+export async function lockReservationRooms(m: EntityManager, roomIds: string[]): Promise<void> {
+  const uniqueRoomIds = [...new Set(roomIds)];
+  // Lock selected configuration rows before reading membership. A concurrently
+  // added member must be visible after waiting for the configuration lock.
+  const selectedIds = [...uniqueRoomIds].sort();
+  await m.query(
+    'SELECT id FROM rooms WHERE id=ANY($1::varchar[]) ORDER BY id FOR UPDATE',
+    [selectedIds],
+  );
+  const members = await m.query<Array<{ physical_room_id: string }>>(
+    'SELECT physical_room_id FROM reservation_room_members WHERE combination_room_id=ANY($1::varchar[])',
+    [selectedIds],
+  );
+  const resources = [...new Set([
+    ...selectedIds,
+    ...members.map((member) => String(member.physical_room_id)),
+  ])].sort();
+  await m.query(
+    'SELECT id FROM rooms WHERE id=ANY($1::varchar[]) ORDER BY id FOR UPDATE',
+    [resources],
+  );
+}
+
+export async function loadRoomSchedule(
+  m: EntityManager,
+  roomId: string,
+  from: Date,
+  to: Date,
+  defaultGuests?: number,
+  exclude?: string,
+): Promise<BookingSchedule | null> {
+  const rooms = await m.query<Array<{ type: string; capacity: number; buffer_minutes: number }>>(
+    'SELECT type,capacity,buffer_minutes FROM rooms WHERE id=$1', [roomId],
+  );
+  const room = rooms[0];
+  if (!room) return null;
+  const resources = await reservationRoomIds(m, roomId);
+  const bookings = await m.query<Occupancy[]>(`WITH target_resources AS (
+      SELECT unnest($1::varchar[]) AS id
+      UNION
+      SELECT physical_room_id FROM reservation_room_members WHERE combination_room_id=ANY($1::varchar[])
+    )
+    SELECT active_bookings.start,active_bookings.end,active_bookings.guests FROM (
+      SELECT r.start_date_time AS start,r.end_date_time AS end,COALESCE(r.guest_count,$4)::int AS guests,r.room_id
+      FROM reservations r
+      WHERE r.id<>COALESCE($5::varchar,'') AND r.status IN ('PENDING','CONFIRMED','CHECKED_IN')
+      UNION ALL
+      SELECT a.start_at AS start,a.end_at AS end,a.visitor_count AS guests,a.room_id
+      FROM reservation_appointments a WHERE a.status IN ('PENDING','CONFIRMED') AND a.room_id IS NOT NULL
+    ) active_bookings
+    WHERE active_bookings.start<$3 AND active_bookings.end>$2
+      AND EXISTS (SELECT 1 FROM target_resources t WHERE t.id=active_bookings.room_id OR EXISTS (
+        SELECT 1 FROM reservation_room_members existing_member
+        WHERE existing_member.combination_room_id=active_bookings.room_id AND existing_member.physical_room_id=t.id
+      ))`, [resources, from, to, defaultGuests ?? room.capacity, exclude ?? null]);
+  const blocks = await m.query<Array<{ start: Date; end: Date }>>(
+    'SELECT start_at AS start,end_at AS end FROM reservation_space_blocks WHERE room_id=ANY($1::varchar[]) AND start_at<$3 AND end_at>$2',
+    [resources, from, to],
+  );
+  return { type: String(room.type), capacity: Number(room.capacity), buffer: Number(room.buffer_minutes), bookings, blocks };
+}
+
 export async function bookingConflict(m: EntityManager, roomId: string, start: Date,
   end: Date, exclude?: string, guests = 1, exclusive = false): Promise<boolean> {
-  const rooms = await m.query<Array<{ type: string; capacity: number; buffer_minutes: number }>>(
-    'SELECT type,capacity,buffer_minutes FROM rooms WHERE id=$1', [roomId]);
-  const room = rooms[0];
-  if (!room) return true;
-  const a = start;
-  const b = end;
-  const blocked = await m.query<Array<{ id: string }>>(
-    'SELECT id FROM reservation_space_blocks WHERE room_id=$1 AND start_at<$3 AND end_at>$2 LIMIT 1', [roomId, a, b]);
-  if (blocked.length) return true;
-  const bookings = await m.query<Array<{ start: Date; end: Date; guests: number }>>(
-    `SELECT start_date_time AS start,end_date_time AS end,COALESCE(guest_count,$5)::int AS guests
-     FROM reservations WHERE room_id=$1 AND id<>COALESCE($4::varchar,'')
-     AND status IN ('PENDING','CONFIRMED','CHECKED_IN') AND NOT (status='PENDING' AND manual_payment_required AND payment_hold_until<=now()) AND start_date_time<$3 AND end_date_time>$2`,
-    [roomId, a, b, exclude ?? null, room.capacity]);
-  if (exclusive || room.type !== 'COWORKING_DESK') return bookings.length > 0;
-  return peakOccupancy(bookings, start, end) + guests > room.capacity;
+  const schedule = await loadRoomSchedule(m, roomId, start, end, undefined, exclude);
+  if (!schedule) return true;
+  return scheduleConflict(schedule, start, end, guests, exclusive);
 }

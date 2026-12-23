@@ -9,8 +9,10 @@ import {
   Controller,
   Delete,
   Get,
+  InternalServerErrorException,
   NotFoundException,
   ForbiddenException,
+  Inject,
   Param,
   Patch,
   Post,
@@ -19,6 +21,8 @@ import {
   Optional,
   ValidationPipe,
 } from '@nestjs/common';
+import { getDataSourceToken } from '@nestjs/typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import type { AuthenticatedRequest } from '../../foundation/auth/auth.context.js';
 import { RequirePermission } from '../../foundation/auth/auth.decorators.js';
 import { UserService } from '../../foundation/users/user.service.js';
@@ -26,6 +30,7 @@ import { AuthService } from '../../foundation/auth/auth.service.js';
 import { DepartmentService } from '../../foundation/branches/departments.service.js';
 import { CreateEmployeeDto } from './employee.dto.js';
 import { EmployeeHrProfileService } from './employee-hr-profile.service.js';
+import type { UpdateEmployeeHrProfileDto } from './employee-hr-profile.dto.js';
 import {
   AddEmployeeDocumentDto,
   UpdateEmergencyContactDto,
@@ -41,6 +46,7 @@ export class EmployeeController {
     private readonly profiles?: EmployeeHrProfileService,
     @Optional() private readonly departments?: DepartmentService,
     @Optional() private readonly auth?: AuthService,
+    @Optional() @Inject(getDataSourceToken()) private readonly dataSource?: DataSource,
   ) {}
 
   @Post()
@@ -159,6 +165,70 @@ export class EmployeeController {
     await this.requireUpdateAccess(id, request, ['phone'], input);
     const current = await this.service.findById(id);
     if (!current) throw new NotFoundException('Employee not found.');
+    const submittedNameParts = {
+      firstName: input.firstName ?? input.hrProfile?.firstName,
+      middleName: input.middleName ?? input.hrProfile?.middleName,
+      lastName: input.lastName ?? input.hrProfile?.lastName,
+      suffix: input.suffix ?? input.hrProfile?.suffix,
+    };
+    const hasSplitName = Object.values(submittedNameParts).some(
+      (value) => value !== undefined,
+    );
+    let updatedName = input.name;
+    let updatedNameParts:
+      | {
+          firstName: string;
+          middleName: string | null;
+          lastName: string;
+          suffix: string | null;
+        }
+      | undefined;
+    if (hasSplitName) {
+      const firstName = submittedNameParts.firstName?.trim();
+      const lastName = submittedNameParts.lastName?.trim();
+      if (!firstName || !lastName) {
+        throw new BadRequestException(
+          'Provide both first and last name when updating name fields.',
+        );
+      }
+      updatedNameParts = {
+        firstName,
+        middleName: submittedNameParts.middleName?.trim() || null,
+        lastName,
+        suffix: submittedNameParts.suffix?.trim() || null,
+      };
+      updatedName = [
+        updatedNameParts.firstName,
+        updatedNameParts.middleName,
+        updatedNameParts.lastName,
+        updatedNameParts.suffix,
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
+    const profileUpdates: UpdateEmployeeHrProfileDto = Object.assign(
+      {},
+      input.hrProfile,
+      updatedNameParts,
+    );
+    const hasProfileUpdates = Object.keys(profileUpdates).length > 0;
+    if (
+      request.user?.role === 'BRANCH_MANAGER' &&
+      (input.hrProfile?.salaryGrade !== undefined ||
+        input.hrProfile?.basicSalary !== undefined)
+    ) {
+      throw new ForbiddenException('Compensation profile access denied.');
+    }
+    if (hasProfileUpdates && !this.profiles) {
+      throw new InternalServerErrorException(
+        'Employee profile update is unavailable.',
+      );
+    }
+    if (hasProfileUpdates && !this.dataSource) {
+      throw new InternalServerErrorException(
+        'Atomic employee profile updates are unavailable.',
+      );
+    }
     const branchId = input.branchId ?? current.branchId;
     if (
       branchId !== current.branchId &&
@@ -181,49 +251,71 @@ export class EmployeeController {
         'Select a department that belongs to the selected branch.',
       );
     }
-    const employee = await this.service.updateEmployee(
-      id,
-      {
-        name: input.name,
-        email: input.email,
-        branchId: input.branchId,
-        position: input.position,
-        department: input.department,
-        status: input.status,
-        manager: input.manager,
-        managerEmployeeId: input.managerEmployeeId,
-        phone: input.phone,
-        employment:
-          input.workBranchIds !== undefined || input.allWorkBranches !== undefined ||
-          input.employmentType !== undefined ||
-          input.startDate !== undefined ||
-          input.probationEndDate !== undefined ||
-          input.evaluationDueDate !== undefined
-            ? {
-                ...(input.workBranchIds !== undefined ? { workBranchIds: input.workBranchIds } : {}),
-                ...(input.allWorkBranches !== undefined ? { allWorkBranches: input.allWorkBranches } : {}),
-                employeeType:
-                  input.employmentType ?? current.employment.employeeType,
-                startDate: input.startDate ?? current.employment.startDate,
-                ...(input.probationEndDate !== undefined
-                  ? { probationEndDate: input.probationEndDate }
-                  : {}),
-                ...(input.evaluationDueDate !== undefined
-                  ? { evaluationDueDate: input.evaluationDueDate }
-                  : {}),
-              }
-            : undefined,
-      },
-      {
-        userId: request.user?.userId,
-        role: request.user?.role,
-        ip: request.ip,
-        userAgent: request.headers?.['user-agent'],
-        effectiveDate: input.effectiveDate,
-      },
-    );
-    if (!employee) throw new NotFoundException('Employee not found.');
-    return employee;
+    const updates = {
+      name: updatedName,
+      email: input.email,
+      branchId: input.branchId,
+      position: input.position,
+      department: input.department,
+      status: input.status,
+      manager: input.manager,
+      managerEmployeeId: input.managerEmployeeId,
+      phone: input.phone,
+      employment:
+        input.workBranchIds !== undefined || input.allWorkBranches !== undefined ||
+        input.employmentType !== undefined ||
+        input.startDate !== undefined ||
+        input.probationEndDate !== undefined ||
+        input.evaluationDueDate !== undefined
+          ? {
+              ...(input.workBranchIds !== undefined ? { workBranchIds: input.workBranchIds } : {}),
+              ...(input.allWorkBranches !== undefined ? { allWorkBranches: input.allWorkBranches } : {}),
+              employeeType:
+                input.employmentType ?? current.employment.employeeType,
+              startDate: input.startDate ?? current.employment.startDate,
+              ...(input.probationEndDate !== undefined
+                ? { probationEndDate: input.probationEndDate }
+                : {}),
+              ...(input.evaluationDueDate !== undefined
+                ? { evaluationDueDate: input.evaluationDueDate }
+                : {}),
+            }
+          : undefined,
+    };
+    const actor = {
+      userId: request.user!.userId,
+      role: request.user!.role,
+      ip: request.ip,
+      userAgent: request.headers?.['user-agent']?.toString(),
+      effectiveDate: input.effectiveDate,
+    };
+    const save = async (manager?: EntityManager) => {
+      const employee = await this.service.updateEmployee(
+        id,
+        updates,
+        actor,
+        manager,
+      );
+      if (!employee) throw new NotFoundException('Employee not found.');
+      if (hasProfileUpdates && this.profiles) {
+        await this.profiles.update(
+          id,
+          profileUpdates,
+          employee.branchId,
+          {
+            userId: actor.userId,
+            ip: actor.ip,
+            userAgent: actor.userAgent,
+          },
+          manager,
+        );
+      }
+      return employee;
+    };
+
+    return hasProfileUpdates && this.dataSource
+      ? this.dataSource.transaction((manager) => save(manager))
+      : save();
   }
 
   @Patch(':id/emergency-contact')

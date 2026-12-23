@@ -30,17 +30,37 @@ const checks = [
   "Correct transaction date",
   "Transaction not allocated to another reservation",
 ];
-export function PaymentVerificationPanel({ branchId }: { branchId: string }) {
+export function PaymentVerificationPanel({
+  branchId,
+  embedded = false,
+  onDecisionSaved,
+}: {
+  branchId: string;
+  embedded?: boolean;
+  onDecisionSaved?: () => void;
+}) {
   const [client] = useState(() => new QueryClient());
 
   return (
     <RealtimeQueryProvider client={client}>
-      <PaymentVerificationContent branchId={branchId} />
+      <PaymentVerificationContent
+        branchId={branchId}
+        embedded={embedded}
+        onDecisionSaved={onDecisionSaved}
+      />
     </RealtimeQueryProvider>
   );
 }
 
-function PaymentVerificationContent({ branchId }: { branchId: string }) {
+function PaymentVerificationContent({
+  branchId,
+  embedded,
+  onDecisionSaved,
+}: {
+  branchId: string;
+  embedded: boolean;
+  onDecisionSaved?: () => void;
+}) {
   const searchParams = useSearchParams();
   const paymentId = searchParams.get("paymentId");
   const [rows, setRows] = useState<PaymentQueueRow[]>([]),
@@ -131,38 +151,42 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
     setLoading(true);
     setError("");
     try {
-      const [data, access] = await Promise.all([
-        reservationRequest<PaymentQueueRow[]>(
-          `/payment-verifications${qs({ branchId, status, method, search: query, page, from: from ? `${from}T00:00:00+08:00` : undefined, to: to ? `${to}T23:59:59.999+08:00` : undefined })}`,
-        ),
-        reservationRequest<PaymentCapabilities>(
-          "/payment-verifications/access",
-        ),
-      ]);
-      setRows(data);
+      const access = await reservationRequest<PaymentCapabilities>(
+        "/payment-verifications/access",
+      );
       setCaps(access);
+      if (!embedded) {
+        const data = await reservationRequest<PaymentQueueRow[]>(
+          `/payment-verifications${qs({ branchId, status, method, search: query, page, from: from ? `${from}T00:00:00+08:00` : undefined, to: to ? `${to}T23:59:59.999+08:00` : undefined })}`,
+        );
+        setRows(data);
+      }
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Unable to load payment queue.",
+        e instanceof Error
+          ? e.message
+          : "Unable to load payment verification.",
       );
     } finally {
       setLoading(false);
     }
-  }, [branchId, status, method, query, page, from, to]);
+  }, [branchId, status, method, query, page, from, to, embedded]);
   useEffect(() => {
     const initial = setTimeout(() => void load(), 0);
+    if (embedded) return () => clearTimeout(initial);
     const timer = setInterval(() => void load(), 30000);
     return () => {
       clearTimeout(initial);
       clearInterval(timer);
     };
-  }, [load]);
+  }, [embedded, load]);
   useEffect(() => {
+    if (embedded) return;
     return scheduleDebouncedSearch(search, query, (nextQuery) => {
       setQuery(nextQuery);
       setPage(1);
     });
-  }, [query, search]);
+  }, [embedded, query, search]);
   function open(id: string) {
     setAction("");
     setError("");
@@ -218,8 +242,9 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
       );
       setMessage(`Payment decision saved: ${action}.`);
       setAction("");
-      await open(detail.id);
       await load();
+      await detailQuery.refetch();
+      onDecisionSaved?.();
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Unable to save payment decision.",
@@ -229,6 +254,8 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
     }
   }
   return (
+    <>
+    {!embedded && (
     <section className={s.panel}>
       <div className={s.heading}>
         <div>
@@ -439,6 +466,8 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
           Next
         </button>
       </div>
+    </section>
+    )}
       {paymentId && !detail && detailQuery.isPending && (
         <Modal
           className={s.dialog}
@@ -491,6 +520,13 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
             <div className={s.reviewSummary}>
               <span className={s.reviewStatus}>{label(detail.status)}</span>
               <p>Compare the submitted details with funds received.</p>
+              {message && <p role="status">{message}</p>}
+              {embedded && loading && !caps && !error && (
+                <p role="status">Checking payment review access…</p>
+              )}
+              {embedded && error && !action && (
+                <p className={s.error} role="alert">{error}</p>
+              )}
             </div>
             <div className={s.grid}>
               <section className={s.reviewCard}>
@@ -506,7 +542,7 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
                 </dl>
               <Link
                 className={s.reservationLink}
-                href={`/reservations/list?record=${encodeURIComponent(detail.reservationId)}`}
+                href={`/reservations/list?reservationId=${encodeURIComponent(detail.reservationId)}`}
               >
                 View reservation
               </Link>
@@ -570,7 +606,9 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
             </section>
           </div>
           <footer className={s.reviewFooter}>
-            {!caps?.canEdit ? (
+            {loading && !caps ? (
+              <p role="status">Checking payment review access…</p>
+            ) : !caps?.canEdit ? (
               <p>View-only access. An authorized payment reviewer must record the decision.</p>
             ) : detail.status === "AWAITING_VERIFICATION" ? (
               <>
@@ -774,6 +812,6 @@ function PaymentVerificationContent({ branchId }: { branchId: string }) {
           </FormLayout>
         </Modal>
       )}
-    </section>
+    </>
   );
 }
